@@ -1,0 +1,1263 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>资金进攻图</title>
+<style>
+/*FONTS*/
+:root{
+  --ink-0:#08111b; --ink-1:#0c1724; --ink-2:#122134; --hair:rgba(150,185,220,.10); --line:#22364c;
+  --tx-1:#e8edf4; --tx-2:#9dabbe; --tx-3:#66788f;
+  --in:#f2564a; --in-tx:#ff8a7e; --out:#1aa9ba; --out-tx:#58cfdb; --amber:#f1b340;
+  --s0:#338ced; --s1:#e76624; --s2:#00a888; --s3:#d28e05; --s4:#e24d8b; --s5:#0aac23; --s6:#9887ef; --s7:#eb6263;
+  --num:"Barlow Semi Condensed","DIN Alternate","Bahnschrift","Helvetica Neue",sans-serif;
+  --cn:"Hiragino Sans GB","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+  --head:"Songti SC","Noto Serif CJK SC","Source Han Serif SC","STSong","SimSun",serif;
+}
+*{box-sizing:border-box}
+html{background:var(--ink-0)}
+body{margin:0;color:var(--tx-1);font:14px/1.5 var(--cn);min-height:100vh;-webkit-font-smoothing:antialiased;
+  background:
+    linear-gradient(rgba(140,180,220,.032) 1px,transparent 1px) 0 0/100% 32px,
+    linear-gradient(90deg,rgba(140,180,220,.032) 1px,transparent 1px) 0 0/32px 100%,
+    radial-gradient(1100px 520px at 84% -10%,#18385a 0%,rgba(24,56,90,0) 62%),
+    linear-gradient(180deg,#0d1927 0%,#08111b 100%);
+  background-attachment:fixed}
+button,select{font:inherit;color:inherit}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;letter-spacing:.01em}
+.pos{color:var(--in-tx)} .neg{color:var(--out-tx)} .zero{color:var(--tx-2)}
+.u{font-family:var(--cn);font-size:.72em;margin-left:1px;opacity:.75}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+
+/* ---------- top bar ---------- */
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:6px 20px;flex-wrap:wrap;padding:9px 22px;
+  background:rgba(9,18,29,.93);border-bottom:1px solid var(--line)}
+.brand{font:900 21px/1 var(--head);margin:0;letter-spacing:.06em;white-space:nowrap}
+.seg{display:flex;align-items:center}
+.seg-l{color:var(--tx-3);font-size:12px;margin-right:8px;white-space:nowrap}
+.seg button{background:none;border:0;border-bottom:2px solid transparent;padding:5px 10px 4px;color:var(--tx-2);cursor:pointer;white-space:nowrap}
+.seg button:hover{color:var(--tx-1)}
+.seg button[aria-pressed="true"]{color:var(--tx-1);border-bottom-color:var(--amber);font-weight:600}
+.sp{flex:1}
+.status{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--tx-2);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--tx-3);flex:none}
+.dot.live{background:var(--in)} .dot.wait{background:var(--amber)} .dot.err{background:var(--amber);border-radius:1px}
+.dot.beat{animation:beat .9s ease-out 1}
+@keyframes beat{0%{box-shadow:0 0 0 0 rgba(242,86,74,.55)}100%{box-shadow:0 0 0 9px rgba(242,86,74,0)}}
+.status b{color:var(--tx-1);font-weight:500}
+.ctl{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--tx-2)}
+.ctl select{background:var(--ink-2);border:1px solid var(--line);border-radius:2px;padding:2px 4px}
+.btn{background:var(--ink-2);border:1px solid var(--line);border-radius:2px;padding:3px 11px;cursor:pointer;color:var(--tx-1);white-space:nowrap}
+.btn:hover{border-color:var(--tx-3)}
+.btn[aria-pressed="true"],.btn.on{border-color:var(--amber);color:var(--amber)}
+.tick{position:absolute;left:0;bottom:-1px;height:1px;background:var(--amber);width:0}
+.tick.run{animation:tick linear 1 forwards}
+@keyframes tick{from{width:100%}to{width:0}}
+
+.replay{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:7px 22px;background:rgba(241,179,64,.07);border-bottom:1px solid var(--line);font-size:13px}
+.replay[hidden]{display:none}
+.replay input[type=range]{flex:1;min-width:160px;accent-color:var(--amber)}
+.replay .rt{font:600 18px/1 var(--num);min-width:52px}
+
+/* ---------- lead ---------- */
+main{padding:0 22px 28px;max-width:1760px;margin:0 auto}
+.lead{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr);gap:20px 40px;padding:20px 0 18px;border-bottom:1px solid var(--line)}
+.hl{font:900 clamp(25px,3vw,40px)/1.16 var(--head);margin:0 0 6px;letter-spacing:.01em}
+.hl .k{font-weight:400;color:var(--tx-2);font-size:.56em;margin-right:.5em;letter-spacing:.08em;vertical-align:.14em}
+.hl .sep{color:var(--tx-3);font-weight:400;margin:0 .04em}
+.lead-sub{margin:0 0 10px;color:var(--tx-2);max-width:60em}
+.lead-ld{margin:0 0 6px;font-size:13.5px;color:var(--tx-2)}
+.lead-ld>span{display:inline-block;white-space:nowrap;margin-right:22px}
+.lead-ld b{color:var(--tx-1);font-weight:600;margin-right:8px}
+.lead-lines{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:13.5px}
+.lead-lines dt{color:var(--tx-3);white-space:nowrap}
+.lead-lines dd{margin:0;color:var(--tx-1);min-width:0}
+.lead-lines dd span{white-space:nowrap;margin-right:14px;display:inline-block}
+.lead-lines dd .num{margin-left:5px}
+.mk{align-self:end}
+.mk-top{display:flex;align-items:flex-end;gap:14px}
+.mk-l{color:var(--tx-3);font-size:12.5px;display:block}
+.mk-v{font:600 40px/1 var(--num);display:block;margin-top:2px}
+#mkSpark{flex:1;height:52px;min-width:120px}
+.mk-row{display:flex;gap:6px 18px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;color:var(--tx-3)}
+.mk-row b{font:500 15px/1 var(--num);margin-left:5px;color:var(--tx-1)}
+.mk-row b.pos{color:var(--in-tx)} .mk-row b.neg{color:var(--out-tx)}
+.mk-idx{display:flex;gap:4px 18px;flex-wrap:wrap;margin-top:8px;font-size:12.5px;color:var(--tx-2)}
+.mk-idx span{white-space:nowrap}
+.mk-idx .num{font-size:14px;margin-left:5px}
+
+/* ---------- 三段：此刻 / 今日 / 多日 ---------- */
+.band+.band{border-top:1px solid var(--line)}
+.bh{display:flex;align-items:baseline;gap:14px;margin:16px 0 0;font:900 21px/1.2 var(--head);letter-spacing:.14em}
+.bh small{font:400 12.5px/1.4 var(--cn);color:var(--tx-3);letter-spacing:0}
+.bh .seg{margin-left:auto;font:400 13px/1.5 var(--cn);letter-spacing:0}
+.deck{display:grid;gap:0 28px}
+.deck.now{grid-template-columns:minmax(0,11fr) minmax(0,9fr) minmax(0,5fr)}
+.deck.day{grid-template-columns:minmax(0,13fr) minmax(0,11fr)}
+.col2{min-width:0}
+.col2 .curve{border-bottom:1px solid var(--line)}
+.panel{padding:12px 0 14px;min-width:0}
+.ph{display:flex;align-items:baseline;gap:12px;margin-bottom:8px;flex-wrap:wrap}
+.ph h3{margin:0;font:600 15px/1.3 var(--cn);white-space:nowrap}
+.pd{color:var(--tx-3);font-size:12px}
+.ph .btn{font-size:12px;padding:1px 9px;margin-left:auto}
+.ph .seg{margin-left:auto;font-size:12.5px}
+.ph .seg button{padding:1px 8px 2px}
+.chart{position:relative;width:100%}
+.chart svg{display:block;width:100%;overflow:visible}
+.curve .chart{height:292px} .quad .chart{height:300px} .zoom .chart{height:318px}
+.empty{color:var(--tx-3);font-size:13px;padding:18px 0}
+
+/* front rows */
+.fh,.row{display:grid;grid-template-columns:20px minmax(96px,138px) minmax(44px,1fr) 78px 54px 62px 58px minmax(0,312px);align-items:center;column-gap:8px;padding:0 4px}
+.sv .fh,.sv .row{grid-template-columns:20px minmax(80px,112px) minmax(36px,1fr) 70px 52px minmax(0,312px)}
+.fh{color:var(--tx-3);font-size:11.5px;height:22px;border-bottom:1px solid var(--line)}
+.fh span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fh span:nth-child(n+4){text-align:right} .fh span:last-child{text-align:left;padding-left:8px}
+.row{height:27px;border-bottom:1px solid var(--hair);cursor:pointer;position:relative}
+.row:hover,.row.hot{background:rgba(150,185,220,.07)}
+.row.pin .nm::before{content:"";display:inline-block;width:6px;height:6px;background:var(--amber);margin-right:6px;vertical-align:2px}
+.rk{color:var(--tx-3);font:500 12.5px var(--num);text-align:right}
+.nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{font-size:11px;color:var(--amber);margin-left:7px;font-style:normal}
+.tag.q{color:var(--tx-3)}
+.bar{height:11px;position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:0 3px 3px 0;background:var(--in);transition:width .5s cubic-bezier(.2,.7,.2,1);min-width:1px}
+.grp.out .bar i{background:var(--out)}
+.row .num{text-align:right;font-size:14px;white-space:nowrap}
+.row .amt{font-weight:600;font-size:15px}
+.row .pc,.row .spd,.row .td{color:var(--tx-2);font-size:13px}
+.row .spd.pos{color:var(--in-tx)} .row .spd.neg{color:var(--out-tx)}
+.row .vel{font-weight:600;font-size:15px}
+.row .ld{color:var(--tx-2);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:8px}
+.ld a{color:inherit;text-decoration:none;margin-right:9px}
+.ld a:hover{color:var(--tx-1);text-decoration:underline}
+.ld a i{font:500 12.5px var(--num);font-style:normal;margin-left:3px}
+.ld .w{color:var(--tx-3)}
+.row.jump{animation:jump 1.5s ease-out 1}
+@keyframes jump{0%{background:rgba(241,179,64,.24)}100%{background:rgba(241,179,64,0)}}
+.row .amt.flash{animation:flash .9s ease-out 1}
+@keyframes flash{0%{color:#fff}100%{}}
+.gsep{display:flex;align-items:center;gap:10px;color:var(--tx-3);font-size:11.5px;height:26px;padding:6px 4px 0}
+.gsep::after{content:"";flex:1;height:1px;background:var(--line)}
+
+/* feed */
+#feed{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto;font-size:13px}
+#feed li{display:grid;grid-template-columns:62px 1fr;gap:8px;padding:4px 0;border-bottom:1px solid var(--hair)}
+#feed time{color:var(--tx-3);font:500 12.5px/1.6 var(--num)}
+#feed li.new{animation:slidein .5s ease-out 1}
+@keyframes slidein{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+
+/* heat */
+.heat-wrap{overflow:auto;max-height:none}
+.heat-wrap.all{max-height:640px}
+#heat{border-collapse:separate;border-spacing:2px;width:100%;min-width:1040px;font-size:13px;table-layout:fixed}
+#heat col.cn{width:13%} #heat col.cc{width:4.7%} #heat col.cs{width:5.7%}
+#heat th{font:500 11.5px var(--cn);color:var(--tx-3);text-align:right;padding:2px 6px;white-space:nowrap;position:sticky;top:0;background:var(--ink-1);z-index:2}
+#heat th.srt{cursor:pointer} #heat th.srt:hover{color:var(--tx-1)} #heat th.on{color:var(--amber)}
+#heat th.d{text-align:center;font-family:var(--num);font-size:12px;padding:2px 0}
+#heat td{padding:0 6px;height:25px;text-align:right;white-space:nowrap}
+#heat td.n{text-align:left;position:sticky;left:0;background:var(--ink-1);z-index:1;cursor:pointer;max-width:170px;overflow:hidden;text-overflow:ellipsis}
+#heat th:first-child{left:0;z-index:3;text-align:left}
+#heat tr:hover td.n,#heat tr.hot td.n{color:var(--amber)}
+#heat td.c{text-align:center;padding:0;border-radius:2px;font:500 12.5px var(--num);color:rgba(255,255,255,.9)}
+#heat td.c.na{background:repeating-linear-gradient(135deg,rgba(150,185,220,.05) 0 4px,transparent 4px 8px)}
+#heat td.c.td{box-shadow:inset 0 0 0 1px rgba(255,255,255,.28)}
+#heat td.s{font:500 14px var(--num)}
+#heat tr.gap td{height:16px;text-align:left;color:var(--tx-3);font-size:11.5px}
+
+.note{margin-top:14px;border-top:1px solid var(--line);padding-top:12px;color:var(--tx-3);font-size:12.5px;max-width:86em}
+.note summary{cursor:pointer;color:var(--tx-2)}
+.note p{margin:6px 0}
+#tip{position:fixed;z-index:50;pointer-events:none;background:#16273b;border:1px solid #2f4763;border-radius:3px;padding:8px 10px;font-size:12.5px;line-height:1.55;max-width:360px;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+#tip[hidden]{display:none}
+#tip h4{margin:0 0 3px;font:600 13.5px var(--cn)}
+#tip table{border-collapse:collapse} #tip td{padding:0 10px 0 0;color:var(--tx-2);white-space:nowrap} #tip td+td{text-align:right;padding:0;color:var(--tx-1);font-family:var(--num);font-size:13.5px}
+#tip .tl{margin-top:5px;border-top:1px solid #2f4763;width:100%} #tip .tl caption{text-align:left;color:var(--tx-3);font-size:11.5px;padding:4px 0 1px} #tip .tl td{color:var(--tx-1)} #tip .tl td+td{padding-left:12px}
+#tip .sw{display:inline-block;width:10px;height:3px;margin-right:6px;vertical-align:3px}
+
+@media (max-width:1500px){
+  .ld a i{display:none}
+  .front .fh span:nth-child(5),.front .row .pc{display:none}
+  .fh,.row{grid-template-columns:20px minmax(96px,116px) minmax(40px,1fr) 78px 62px 58px minmax(0,192px)}
+  .sv .fh,.sv .row{grid-template-columns:20px minmax(72px,104px) minmax(34px,1fr) 70px 52px minmax(0,192px)}
+}
+@media (max-width:1180px){
+  .deck.now{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"sv sv" "zoom feed"}
+  .sv{grid-area:sv} .zoom{grid-area:zoom} .deck.now .feed{grid-area:feed}
+  .deck.day{grid-template-columns:minmax(0,1fr)}
+  .lead{grid-template-columns:1fr}
+  .ld a i{display:inline}
+  .front .fh span:nth-child(5),.front .row .pc{display:block}
+  .fh,.row{grid-template-columns:20px minmax(96px,150px) minmax(52px,1fr) 78px 56px 64px 60px minmax(0,380px)}
+  .sv .fh,.sv .row{grid-template-columns:20px minmax(88px,150px) minmax(46px,1fr) 78px 66px minmax(0,380px)}
+}
+@media (max-width:720px){
+  .topbar{padding:8px 12px;gap:4px 12px} main{padding:0 12px 24px}
+  .deck.now{grid-template-columns:minmax(0,1fr);grid-template-areas:"sv" "zoom" "feed"}
+  .fh,.row{grid-template-columns:18px minmax(84px,1fr) minmax(40px,.9fr) 70px 60px}
+  .sv .fh,.sv .row{grid-template-columns:18px minmax(84px,1fr) minmax(40px,.9fr) 74px 58px}
+  .row{height:auto;min-height:27px;padding:4px 4px 3px}
+  .front .fh span:nth-child(5),.front .row .pc,.front .fh span:nth-child(7),.front .row .spd,.front .fh span:nth-child(8),.sv .fh span:nth-child(6){display:none}
+  .row .ld{grid-column:2/-1;padding:1px 0 0;font-size:12px}
+  .row .ld:empty{display:none}
+  .mk-v{font-size:32px} .sp{display:none}
+  .curve .chart,.zoom .chart{height:260px}
+  .bh{font-size:19px;flex-wrap:wrap;gap:2px 12px} .bh .seg{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <h1 class="brand">资金进攻图</h1>
+  <div class="seg" id="segScope" aria-label="板块范围">
+    <button data-v="L2">二级行业</button><button data-v="C">概念</button><button data-v="L1">一级行业</button>
+  </div>
+  <div class="seg" id="segWin" aria-label="多日窗口"><span class="seg-l">多日窗口</span>
+    <button data-v="3">3日</button><button data-v="5">5日</button><button data-v="10">10日</button><button data-v="20">20日</button>
+  </div>
+  <div class="seg" id="segMetric" aria-label="排序口径"><span class="seg-l">排序</span>
+    <button data-v="amt">净额</button><button data-v="pct">净占比</button>
+  </div>
+  <div class="sp"></div>
+  <div class="status" id="status" aria-live="polite"><i class="dot" id="dot"></i><span id="stText">正在连接数据源</span></div>
+  <button class="btn" id="btnSrc" hidden></button>
+  <div class="ctl">
+    <label>每 <select id="selIvl" aria-label="盘中刷新间隔"><option>3</option><option>5</option><option>6</option><option>10</option><option>15</option><option>30</option></select> 秒</label>
+    <button class="btn" id="btnPause" aria-pressed="false">暂停</button>
+    <button class="btn" id="btnReplay">回放当日</button>
+  </div>
+  <i class="tick" id="tick"></i>
+</header>
+<div class="replay" id="replayBar" hidden>
+  <span id="rpLabel">回放</span>
+  <button class="btn" id="rpPlay">暂停</button>
+  <span class="rt" id="rpTime">09:30</span>
+  <input type="range" id="rpSlider" min="0" max="240" value="0" aria-label="回放时间">
+  <label>速度 <select id="rpSpeed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option></select></label>
+  <button class="btn" id="rpExit">退出回放</button>
+</div>
+
+<main>
+  <section class="lead">
+    <div>
+      <h2 class="hl" id="headline"><span class="k">今日主攻</span>正在读取</h2>
+      <p class="lead-ld" id="leadLd"></p>
+      <p class="lead-sub" id="leadSub"></p>
+      <dl class="lead-lines">
+        <dt id="llFastK">此刻最快</dt><dd id="llFast">—</dd>
+        <dt>撤得最快</dt><dd id="llFlee">—</dd>
+        <dt>连续流入</dt><dd id="llStreak">—</dd>
+        <dt id="llNewK">今日回流</dt><dd id="llNew">—</dd>
+      </dl>
+    </div>
+    <div class="mk">
+      <div class="mk-top">
+        <div><span class="mk-l">沪深两市主力净流入</span><span class="mk-v num" id="mkNet">—</span></div>
+        <svg id="mkSpark" role="img" aria-label="两市主力净流入分时"></svg>
+      </div>
+      <div class="mk-row"><span>成交额<b id="mkAmt">—</b></span><span>上涨<b class="pos" id="mkUp">—</b></span><span>下跌<b class="neg" id="mkDn">—</b></span></div>
+      <div class="mk-idx" id="mkIdx"></div>
+    </div>
+  </section>
+
+  <section class="band" id="bandNow">
+    <h2 class="bh"><span id="bhNow">此刻</span><small>哪个方向正在加速。每次刷新重新排位，名次上升的行会亮一下</small><div class="seg" id="segLd" aria-label="龙头口径"><span class="seg-l">龙头</span><button data-v="f3">按涨幅</button><button data-v="amt">按成交额</button><button data-v="f62">按资金</button></div></h2>
+    <div class="deck now">
+      <div class="panel sv">
+        <div class="ph"><h3>速度榜</h3><span class="pd" id="svDesc"></span>
+          <div class="seg" id="segVel" aria-label="速度窗口"><button data-v="1">1分</button><button data-v="5">5分</button><button data-v="15">15分</button></div></div>
+        <div class="fh"><span></span><span>板块</span><span></span><span>速度 亿/分</span><span>今日</span><span class="fhLd">龙头</span></div>
+        <div class="grp" id="svIn"></div>
+        <div class="gsep"><span>撤得最快</span></div>
+        <div class="grp out" id="svOut"></div>
+      </div>
+      <div class="panel zoom">
+        <div class="ph"><h3 id="zoomTitle">近 30 分钟</h3><span class="pd">速度榜上的板块，从窗口起点归零，单位亿。线越陡，流得越快</span></div>
+        <div class="chart" id="zoomBox"></div>
+      </div>
+      <div class="panel feed">
+        <div class="ph"><h3>异动</h3><span class="pd">1 分钟内的加速、翻转和排名变化</span></div>
+        <ol id="feed"></ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="bandDay">
+    <h2 class="bh">今日<small>从开盘累计到现在，钱去了哪里、离开了哪里</small></h2>
+    <div class="deck day">
+      <div class="panel front">
+        <div class="ph"><h3>今日战线</h3><span class="pd" id="frontDesc"></span></div>
+        <div class="fh"><span></span><span>板块</span><span></span><span id="fhAmt">净流入</span><span>净占比</span><span>涨跌幅</span><span id="fhVel" title="所选窗口内主力净流入的速度，单位亿/分钟">速度</span><span class="fhLd">龙头</span></div>
+        <div class="grp" id="grpIn"></div>
+        <div class="gsep"><span>撤退</span></div>
+        <div class="grp out" id="grpOut"></div>
+      </div>
+      <div class="col2">
+        <div class="panel curve">
+          <div class="ph"><h3>全天分时</h3><span class="pd">主力净流入累计，单位亿。点任意板块可把它固定到图上，再点一次取消</span></div>
+          <div class="chart" id="curveBox"></div>
+        </div>
+        <div class="panel quad">
+          <div class="ph"><h3 id="quadTitle">今日 × 前几日</h3><span class="pd" id="quadDesc"></span></div>
+          <div class="chart" id="quadBox"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="bandMulti">
+    <h2 class="bh">多日<small>连续几天的方向</small></h2>
+    <div class="panel heat">
+      <div class="ph"><h3>近 10 个交易日</h3><span class="pd">格内数字是当日主力净流入（亿），颜色深浅是净占比。点表头可排序</span><span class="pd" id="histProg"></span><button class="btn" id="btnAll" aria-pressed="false">显示全部</button></div>
+      <div class="heat-wrap" id="heatWrap"><table id="heat"></table></div>
+    </div>
+  </section>
+
+  <details class="note">
+    <summary>口径和局限</summary>
+    <p>主力净流入是东方财富按成交单大小推算的数字：超大单和大单的主动买入减主动卖出。它描述的是当天大单的方向，不是有多少钱真的进了板块，同一天里它和板块涨跌高度同步。</p>
+    <p>行业板块（一级 31 个、二级 128 个）互不重叠，金额可以相加；概念板块互相重叠，只能比较不能相加。概念里已去掉风格、指数成份、机构持仓、业绩预告、昨日涨停这类不代表题材方向的板块。</p>
+    <p>速度是所选窗口（1、5 或 15 分钟）内主力净流入的变化除以分钟数，单位亿/分钟，午休不计时。刚打开页面时窗口还没攒满，会先按已有的时长算并在速度榜标题旁注明；休市时用净额前 40 个板块的分钟线计算收盘前的速度（为了少打扰数据源，一个一个慢慢读）。</p>
+    <p>数据源按同花顺、万得、东方财富的顺序用。同花顺的开放接口不提供主力资金，所以本机开着中转程序（双击「启动看板.command」）时，板块用同花顺的二级行业、三级行业和概念，成分股也取自同花顺，资金流用万得的个股主力净流入按成分股加总，板块涨跌幅取自同花顺的板块指数；右上角会显示“数据源：万得 + 同花顺”。这种方式下数据大约半分钟到一分钟更新一轮（成交额前 1000 的股票每轮都更新，其余轮换），全天分时、回放和多日热力表从中转程序开始运行那天起累积，3 日窗口要攒满 3 天。中转程序没开或读不到时，页面自动改用东方财富的板块和接口。</p>
+    <p>龙头是板块成分股里按涨幅、成交额或今日主力净流入排的前三只，已去掉 ST 和总市值不足 100 亿的股票，所以小盘题材的领涨股不会出现在这里。数据源按同花顺、东方财富的顺序用：成分名单优先取同花顺同名板块（生成页面时写入，悬停板块可以看到对上的是哪个同花顺板块），对不上名称的板块才向东方财富读名单；涨幅和成交额在页面旁边放有 key.js 时实时取自同花顺，否则取自东方财富；个股主力净流入同花顺的开放接口不提供，只能取自东方财富，读不到时自动改按涨幅排并在表头注明。万得有板块和个股的主力净流入，但按次计费、网页不能直接调用，本页没有使用。点股票名打开东方财富的行情页。</p>
+    <p>按净占比排序时，成交额不足 5 亿的板块不参与排名。连续天数和 20 日数据来自各板块的日线，打开页面后在后台逐个读取，读完前相应位置留空。</p>
+    <p id="noteSrc">数据来自东方财富公开行情接口，不是官方授权接口，可能调整或中断。本页只做行情展示，不构成投资建议。</p>
+  </details>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+
+<script src="key.js"></script>
+<script>
+'use strict';
+/* ================= 配置 ================= */
+const Q = new URLSearchParams(location.search);
+const TEST_API = Q.get('api');
+let HOSTS_RT = TEST_API ? [TEST_API] : ['https://push2.eastmoney.com', 'https://push2delay.eastmoney.com'];
+let HOST_HIS = TEST_API || 'https://push2his.eastmoney.com';
+let RELAY = false, relayInfo = null, relayFail = 0, relayStale = 0, relayAvail = false;   // 本机中转程序：万得的个股主力净流入按同花顺成分股加总成板块
+const RELAY_URL = Q.get('relay') || 'http://127.0.0.1:8765';
+async function relayHealth() {
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 900);
+  try { const r = await fetch(RELAY_URL + '/health', { signal: ctl.signal, credentials: 'omit' }); const j = await r.json(); return (j && j.ok) ? j : null; } catch (e) { return null; } finally { clearTimeout(tm); }
+}
+async function probeRelay() {
+  if (Q.get('norelay') || (TEST_API && !Q.get('relay'))) return;
+  let skip = false; try { skip = Date.now() - +(sessionStorage.getItem('zj:norelay') || 0) < 120000; } catch (e) {}
+  const j = await relayHealth(); relayInfo = j; relayAvail = !!(j && j.ready);
+  if (!relayAvail || skip) return;
+  RELAY = true; HOSTS_RT = [RELAY_URL]; HOST_HIS = RELAY_URL; net.free = true; SCOPE_NAME.L1 = '三级行业';
+  const b1 = document.querySelector('#segScope button[data-v="L1"]'); if (b1) b1.textContent = '三级行业';
+}
+const F_SNAP = 'f12,f13,f14,f2,f3,f6,f62,f184,f66,f72,f104,f105,f124,f204,f128,f136,f267,f268,f127,f164,f165,f109,f174,f175,f160';
+const FS = { L1: 'm:90+s:2', L2: 'm:90+s:4', C: 'm:90+t:3+f:!50' };
+const SCOPE_NAME = { L1: '一级行业', L2: '二级行业', C: '概念' };
+const IDX = ['1.000001', '0.399001', '0.399106', '0.399006', '1.000300', '1.000905', '1.000688'];
+const IDX_SHOW = [['1.000001', '上证'], ['0.399001', '深成'], ['0.399006', '创业板'], ['1.000300', '沪深300'], ['1.000905', '中证500'], ['1.000688', '科创50']];
+const BL_RE = /^\d{4}(年报|中报|一季报|三季报)|^昨日|(重仓|新进|增仓|减仓|持股)$|风格$|^(大盘|中盘|小盘|微盘)|股通$|_$/;
+const BL = new Set('融资融券 MSCI中国 富时罗素 标准普尔 深成500 创业板综 中证500 上证380 深证100R 创业成份 茅指数 宁组合 百元股 低价股 微利股 破净股 长期破净 红利破净股 破发股 破增发价股 高市净率 低市净率 高市盈率 低市盈率 连续亏损 超跌股 趋势股 反转股 题材股 权重股 周期股 价值股 高成长股 红利股 AH股 AB股 B股 GDR ST股 转债标的 股权分散 股权集中 股权激励 股权转让 增持计划 举牌 外资背景 参股银行 参股券商 参股保险 参股新三板 东方财富热股 行业龙头 券商金股 养老金 独角兽 密集调研 科创板做市股 科创板做市商 贬值受益 IPO受益 超级品牌 最近多板 百日新高 近期新高 历史新高 近期摘帽 北交所概念'.split(' '));
+const N_IN = 12, N_OUT = 8, N_VIN = 7, N_VOUT = 4, ZOOM_MIN = 30, LD_CAP = 1e10, PCT_FLOOR = 5e8, HIST_DAYS = 31, LS = 'zjv1:';
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SEED = Q.get('noseed') ? null : /*SEED*/null;   // 生成页面时写入的板块名单，接口读不到名单时用它开机
+
+/* ================= 状态 ================= */
+const S = {
+  scope: 'L2', win: 3, metric: 'amt', interval: 6, vwin: 5, ldBy: 'f3', paused: false, showAll: false, sortKey: null,
+  pins: { L1: [], L2: [], C: [] },
+  boards: new Map(), lists: { L1: null, L2: null, C: null }, dropped: 0,
+  idx: new Map(), mktMin: null, mktMinT: 0,
+  tData: 0, dataDate: '', dates: [], lastOk: 0, err: null, backoff: 1, stale: 0, holiday: false,
+  events: [], prevTop: null, colors: new Map(), zcolors: new Map(), velTop: { ins: [], outs: [] }, frontTop: [], tSec: 0, live: false, replay: null, timer: 0, nextAt: 0, sleeping: false, booted: false,
+};
+try { const c = JSON.parse(localStorage.getItem(LS + 'cfg') || 'null'); if (c) for (const k of ['scope', 'win', 'metric', 'interval', 'pins', 'showAll', 'vwin', 'ldBy']) if (c[k] != null) S[k] = c[k]; } catch (e) {}
+if (!FS[S.scope]) S.scope = 'L2';
+if (![1, 5, 15].includes(S.vwin)) S.vwin = 5; if (!['f3', 'amt', 'f62'].includes(S.ldBy)) S.ldBy = 'f3';
+function save() { try { localStorage.setItem(LS + 'cfg', JSON.stringify({ scope: S.scope, win: S.win, metric: S.metric, interval: S.interval, pins: S.pins, showAll: S.showAll, vwin: S.vwin, ldBy: S.ldBy })); } catch (e) {} }
+
+/* ================= 时间 ================= */
+const SIM = Q.get('sim') ? { base: Date.parse(Q.get('sim') + 'Z'), t0: Date.now(), speed: +(Q.get('simspeed') || 1) } : null;
+function bjDate() { return SIM ? new Date(SIM.base + (Date.now() - SIM.t0) * SIM.speed) : new Date(Date.now() + 8 * 3600e3); }   // UTC 字段即北京时间
+function nowEpoch() { return bjDate().getTime() - 8 * 3600e3; }
+const p2 = n => String(n).padStart(2, '0');
+function bjOf(ms) { return new Date(ms + 8 * 3600e3); }
+function ymd(ms) { const d = bjOf(ms); return d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1) + '-' + p2(d.getUTCDate()); }
+function hms(ms) { const d = bjOf(ms); return p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()) + ':' + p2(d.getUTCSeconds()); }
+function session() {
+  const d = bjDate(), wd = d.getUTCDay(), m = d.getUTCHours() * 60 + d.getUTCMinutes();
+  if (wd === 0 || wd === 6 || m < 540) return 'closed';
+  if (m < 570) return 'pre'; if (m < 690) return 'open'; if (m < 780) return 'noon'; if (m < 900) return 'open'; if (m < 940) return 'post';
+  return 'closed';
+}
+function emAfterClose() { if (RELAY) return false; const d = bjDate(), wd = d.getUTCDay(), m = d.getUTCHours() * 60 + d.getUTCMinutes(); return wd >= 1 && wd <= 5 && m >= 900; }
+function minuteIdx(ms) { const d = bjOf(ms), m = d.getUTCHours() * 60 + d.getUTCMinutes(); if (m <= 570) return 0; if (m <= 690) return m - 570; if (m < 780) return 120; if (m <= 900) return 120 + m - 780; return 240; }
+function tradeSec(ms) { const d = bjOf(ms), s = d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds(); if (s <= 34200) return 0; if (s <= 41400) return s - 34200; if (s < 46800) return 7200; if (s <= 54000) return 7200 + s - 46800; return 14400; }   // 已交易的秒数，午休不计
+function idxLabel(i) { const m = i <= 120 ? 570 + i : 780 + (i - 120); return p2(Math.floor(m / 60)) + ':' + p2(m % 60); }
+function idxEpoch(date, i) { const m = i <= 120 ? 570 + i : 780 + (i - 120); return Date.parse(date + 'T00:00:00+08:00') + m * 60000; }
+
+/* ================= 网络：排队、限速、退避 ================= */
+const net = { q: [], active: 0, maxc: 2, gap: 400, last: 0, lastLow: 0, lowActive: 0, logNP: [], cool: 0, coolN: 0, log: [], mode: Q.get('jsonp') ? 'jsonp' : 'fetch', rt: 0, timer: 0, seq: 0 };
+function rtHost() { return HOSTS_RT[net.rt % HOSTS_RT.length]; }
+function request(path, his, prio) {
+  return new Promise((res, rej) => { net.q.push({ path, his, prio: prio || 0, res, rej }); net.q.sort((a, b) => a.prio - b.prio); pump(); });
+}
+function pump() {   // 对东财放慢：轮询（prio 0）不排队；其余每分钟最多 40 个、间隔 ≥0.4 秒；批量任务（prio ≥4）一次一个、间隔 ≥1.5 秒；实时主机一出错就整体冷却
+  if (!net.q.length) return;
+  const now = performance.now(), wall = Date.now(); let idx = -1, wait = Infinity;
+  while (net.logNP.length && net.logNP[0] < wall - 60000) net.logNP.shift();
+  for (let i = 0; i < net.q.length; i++) {
+    const jb = net.q[i]; let w = 0;
+    if (jb.prio > 0 && !net.free) {
+      if (net.active >= net.maxc) w = 60;
+      w = Math.max(w, net.last + net.gap - now);
+      if (!jb.his) { w = Math.max(w, net.cool - wall); if (net.logNP.length >= 40) w = Math.max(w, net.logNP[0] + 60000 - wall); }
+      if (jb.prio >= 4) { if (net.lowActive >= 1) w = Math.max(w, 60); w = Math.max(w, net.lastLow + (jb.his ? 500 : 1500) - now); }
+    }
+    if (w <= 0) { idx = i; break; } if (w < wait) wait = w;
+  }
+  if (idx < 0) { clearTimeout(net.timer); net.timer = setTimeout(pump, Math.min(Math.max(wait, 20), 5000)); return; }
+  const job = net.q.splice(idx, 1)[0], low = job.prio >= 4; net.active++; net.log.push(wall);
+  if (job.prio > 0) { net.last = now; if (!job.his) net.logNP.push(wall); } if (low) { net.lastLow = now; net.lowActive++; }
+  if (net.log.length > 600) net.log.splice(0, 300);
+  doRequest(job).then(v => { if (!job.his) net.coolN = 0; job.res(v); }, e => { if (!job.his && job.prio > 0) { net.coolN = Math.min(net.coolN + 1, 6); net.cool = Date.now() + 30000 * Math.pow(2, net.coolN - 1); } job.rej(e); }).finally(() => { net.active--; if (low) net.lowActive--; pump(); });
+  pump();
+}
+async function doRequest(job) {
+  const tries = job.his ? 1 : HOSTS_RT.length; let lastErr;
+  for (let k = 0; k < tries; k++) {
+    const host = job.his ? HOST_HIS : rtHost();
+    let url = host + job.path + '&_=' + Date.now();
+    if (TEST_API && SIM) url += '&_bj=' + bjDate().getTime();
+    try { return await getJson(url); }
+    catch (e) { lastErr = e; if (!job.his && HOSTS_RT.length > 1) net.rt++; }
+  }
+  throw lastErr;
+}
+async function getJson(url) {
+  if (net.mode === 'fetch') {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 9000);
+    try {
+      const r = await fetch(url, { signal: ctl.signal, credentials: 'omit' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      if (r.redirected && !TEST_API) { const h = new URL(r.url).origin, i = HOSTS_RT.indexOf(h); if (i >= 0) net.rt = i; }
+      const txt = await r.text(); if (!txt) throw new Error('空响应');
+      return JSON.parse(txt);
+    } catch (e) {
+      if (e.name === 'AbortError') throw new Error('超时');
+      if (!(e instanceof TypeError)) throw e;
+      const j = await jsonp(url); net.mode = 'jsonp'; return j;      // 跨域被拦时改用 JSONP
+    } finally { clearTimeout(tm); }
+  }
+  return jsonp(url);
+}
+function jsonp(url) {
+  return new Promise((res, rej) => {
+    const cb = '__zj' + (++net.seq), s = document.createElement('script'); let done = false;
+    const end = (f, v) => { if (done) return; done = true; clearTimeout(tm); try { delete window[cb]; } catch (e) {} s.remove(); f(v); };
+    window[cb] = d => end(res, d); s.onerror = () => end(rej, new Error('无法连接数据源'));
+    const tm = setTimeout(() => end(rej, new Error('超时')), 9000);
+    s.src = url + '&cb=' + cb; document.head.appendChild(s);
+  });
+}
+function reqRate() { const t = Date.now() - 60000; let n = 0; for (let i = net.log.length - 1; i >= 0 && net.log[i] >= t; i--) n++; return n / 60; }
+
+/* ================= 数据读取 ================= */
+let lsOk = true;
+const num = x => (typeof x === 'number' && isFinite(x)) ? x : null;
+const str = x => (typeof x === 'string' && x !== '-') ? x : '';
+function newBoard(code, name, scope) { return { code, name, scope, v: null, d: {}, hist: null, past: null, pastMap: null, histState: 0, min: null, minT: 0, minState: 0, buf: [], flash: 0, mem: null, ldc: null }; }
+function ingest(rows, t) {
+  if (S.replay) return;
+  let maxT = 0, maxB = 0; const seen = [];
+  for (const x of rows) {
+    if (x.f13 !== 90) { S.idx.set(x.f13 + '.' + x.f12, { name: x.f14, px: num(x.f2), chg: num(x.f3), amt: num(x.f6), net: num(x.f62), up: num(x.f104), dn: num(x.f105), t: num(x.f124) }); if (num(x.f124) > maxT) maxT = x.f124; continue; }
+    const b = S.boards.get(x.f12); if (!b) continue;
+    const v = { today: num(x.f62), pct: num(x.f184), chg: num(x.f3), amt: num(x.f6), xl: num(x.f66), lg: num(x.f72), up: num(x.f104), dn: num(x.f105), t: num(x.f124), lead: str(x.f204), top: str(x.f128), topChg: num(x.f136),
+      w3: num(x.f267), w5: num(x.f164), w10: num(x.f174), w20x: num(x.fw20), have: num(x.fhave), nmem: num(x.fn), p3: num(x.f268), p5: num(x.f165), p10: num(x.f175), r3: num(x.f127), r5: num(x.f109), r10: num(x.f160) };
+    if (b.v && b.v.today != null && v.today != null && b.v.today !== v.today) b.flash = 1;
+    b.v = v; if (v.t > maxB) maxB = v.t; seen.push(b);
+  }
+  if (maxB || maxT) { S.tData = Math.max(S.replay ? 0 : S.tData, (maxB || maxT) * 1000); }
+  const date = S.tData ? ymd(S.tData) : ymd(nowEpoch());
+  if (date !== S.dataDate) { S.dataDate = date; S.dates = []; for (const b of S.boards.values()) { b.buf = []; b.min = null; b.minState = 0; b.hist = null; b.past = null; b.pastMap = null; b.histState = 0; } S.mktMin = null; S.events = []; }
+  const tb = t || nowEpoch();
+  for (const b of seen) if (b.v.today != null) { b.buf.push([tb, b.v.today, tradeSec(tb)]); if (b.buf.length > 1500) b.buf.splice(0, 300); }
+}
+function useList(scope, pairs, dropped) {
+  const codes = [];
+  for (const [code, name] of pairs) { if (!S.boards.has(code)) S.boards.set(code, newBoard(code, name, scope)); else S.boards.get(code).name = name; codes.push(code); }
+  if (scope === 'C') S.dropped = dropped || 0;
+  S.lists[scope] = codes;
+}
+async function loadList(scope, refresh) {
+  if (!refresh && lsOk && !RELAY) try {
+    const c = JSON.parse(localStorage.getItem(LS + 'l:' + scope) || 'null');
+    if (c && c.r && c.r.length && Date.now() - c.t < 7 * 864e5) { useList(scope, c.r, c.x); if (Date.now() - c.t > 864e5) setTimeout(() => loadList(scope, true).catch(() => {}), 15000); return; }
+  } catch (e) {}
+  if (!refresh && !RELAY && SEED && SEED[scope] && SEED[scope].length) {
+    const pairs = SEED[scope].filter(p => !(scope === 'C' && (BL_RE.test(p[1]) || BL.has(p[1]))));
+    useList(scope, pairs, SEED[scope].length - pairs.length); setTimeout(() => loadList(scope, true).catch(() => {}), 20000); return;
+  }
+  let pn = 1, rows = [], total = Infinity;
+  while (rows.length < total && pn <= 12) {
+    const j = await request(`/api/qt/clist/get?np=1&fltt=2&invt=2&po=1&fid=f62&pn=${pn}&pz=100&fs=${FS[scope]}&fields=${F_SNAP}`, false, 0);
+    const d = j && j.data; if (!d || !d.diff || !d.diff.length) break;
+    total = d.total; rows = rows.concat(d.diff); pn++;
+  }
+  if (!rows.length) throw new Error('板块列表为空');
+  const pairs = []; let dropped = 0;
+  for (const x of rows) { if (scope === 'C' && !RELAY && (BL_RE.test(x.f14) || BL.has(x.f14))) { dropped++; continue; } pairs.push([x.f12, x.f14]); }
+  useList(scope, pairs, dropped);
+  if (lsOk && !RELAY) try { localStorage.setItem(LS + 'l:' + scope, JSON.stringify({ t: Date.now(), r: pairs, x: dropped })); } catch (e) { lsOk = false; }
+  if (!refresh) ingest(rows);
+}
+async function poll() {
+  const scope = S.scope;
+  if (!S.lists[scope]) { await loadList(scope); }
+  const ids = IDX.concat(S.lists[scope].map(c => '90.' + c)).join(',');
+  const j = await request(`/api/qt/ulist.np/get?fltt=2&invt=2&secids=${ids}&fields=${F_SNAP}`, false, 0);
+  const d = j && j.data; if (!d || !d.diff || !d.diff.length) throw new Error('行情为空');
+  ingest(d.diff);
+}
+function parseMin(klines) {
+  const a = new Float64Array(241).fill(NaN); let any = false, first = 999;
+  for (const s of klines || []) { const i = s.indexOf(','), ds = s.slice(0, 10); if (ds !== S.dataDate) continue; const hh = +s.slice(11, 13), mm = +s.slice(14, 16), m = hh * 60 + mm; if (m > 690 && m < 780) continue; const k = m <= 690 ? m - 570 : 120 + m - 780; if (k >= 0 && k <= 240) { a[k] = +s.slice(i + 1); any = true; if (k < first) first = k; } }
+  if (any && !(RELAY && first > 2)) a[0] = 0; return a;
+}
+function ensureMin(b, prio) {
+  if (b.minState === 1) return b.minP;
+  b.minState = 1;
+  b.minP = request(`/api/qt/stock/fflow/kline/get?lmt=0&klt=1&secid=90.${b.code}&fields1=f1,f2,f3,f7&fields2=f51,f52`, false, prio == null ? 1 : prio)
+    .then(j => { b.min = parseMin(j && j.data && j.data.klines); b.minT = Date.now(); b.minState = 2; }, () => { b.minState = b.min ? 2 : 0; b.minFail = Date.now(); });
+  return b.minP;
+}
+function ensureMkt() {
+  if (S.mktLoading) return S.mktP; S.mktLoading = true;
+  S.mktP = request('/api/qt/stock/fflow/kline/get?lmt=0&klt=1&secid=1.000001&secid2=0.399001&fields1=f1,f2,f3,f7&fields2=f51,f52', false, 1)
+    .then(j => { S.mktMin = parseMin(j && j.data && j.data.klines); S.mktMinT = Date.now(); }, () => {}).finally(() => { S.mktLoading = false; });
+  return S.mktP;
+}
+function setHist(b, rows) {
+  b.hist = rows; b.past = rows.filter(r => r[0] < S.dataDate); b.pastMap = new Map(b.past.map(r => [r[0], r])); b.histState = 2;
+  const want = Math.min(9, b.past.length), cur = S.dates.filter(Boolean).length - 1;
+  if (cur < want && (want >= 9 || RELAY)) S.dates = Array(9 - want).fill(null).concat(b.past.slice(-want).map(r => r[0]), [S.dataDate]);
+}
+function ensureHist(b, prio) {
+  if (b.histState) return;
+  if (lsOk && !RELAY) try { const c = JSON.parse(localStorage.getItem(LS + 'h:' + b.code) || 'null'); if (c && c.d === S.dataDate && c.k && c.k.length) { setHist(b, c.k.map(r => [r[0], r[1] * 1e4, r[2], r[3]])); return; } } catch (e) {}
+  b.histState = 1;
+  request(`/api/qt/stock/fflow/daykline/get?lmt=${HIST_DAYS}&klt=101&secid=90.${b.code}&fields1=f1,f2,f3,f7&fields2=f51,f52,f57,f62,f63`, true, prio)
+    .then(j => {
+      const ks = (j && j.data && j.data.klines) || [];
+      const rows = ks.map(s => { const p = s.split(','); return [p[0], +p[1], +p[2], +p[4]]; });
+      setHist(b, rows);
+      if (lsOk && !RELAY) try { localStorage.setItem(LS + 'h:' + b.code, JSON.stringify({ d: S.dataDate, k: rows.map(r => [r[0], Math.round(r[1] / 1e4), r[2], r[3]]) })); } catch (e) { lsOk = false; }
+      softRender();
+    }, () => { b.histState = 0; });
+}
+/* ================= 龙头股 ================= */
+// 数据源顺序：同花顺（成分名单在生成页面时写入；涨幅、成交额实时取，需要页面旁边的 key.js）→ 东方财富（个股主力净流入；没有同花顺 key 或板块对不上同花顺名称时，名单和行情也用它）
+const MSEED = Q.get('nomseed') ? null : /*MSEED*/null;
+const THS = { key: String(window.THS_KEY || ''), host: Q.get('ths') || 'https://fuyao.aicubes.cn/api', busy: false, t: 0, fail: 0, failN: 0 };
+const MB_TTL = 7 * 864e5, MB_GAP = +(Q.get('mbgap') || 20000), stocks = new Map(), mb = { busy: false, last: 0, fail: 0, failN: 0, n: 0, need: 0, got: 0 }, qt = { busy: false, t: 0, fail: 0, failN: 0 };
+let stockVer = 0;
+const boff = n => Math.min(600000, 20000 * Math.pow(2, n - 1));
+function seedMembers(code) { const l = MSEED && MSEED.b[code]; return l ? l.map(i => { const x = MSEED.s[i]; return [x[0].endsWith('.SH') ? 1 : 0, x[0].slice(0, 6), x[1], x[2] * 1e8]; }) : null; }
+function ensureMembers(b) {   // 成员 = [市场, 代码, 名称, 总市值]
+  if (b.mem || b.memBusy) return;
+  const sd = RELAY ? null : seedMembers(b.code); if (sd) { b.mem = sd; b.memSrc = 'ths'; return; }
+  if (lsOk && !RELAY) try { const c = JSON.parse(localStorage.getItem(LS + 'm2:' + b.code) || 'null'); if (c && c.l && Date.now() - c.t < MB_TTL) { b.mem = c.l; b.memSrc = 'em'; return; } } catch (e) {}
+  const now = Date.now();
+  const gapMs = RELAY ? 0 : MB_GAP;
+  if (mb.busy || now - mb.last < gapMs || now - mb.fail < Math.min(1800000, 120000 * Math.pow(2, Math.max(0, mb.failN - 1))) * (mb.failN ? 1 : 0) || now - (b.memFail || 0) < 300000) return;
+  mb.busy = true; mb.last = now; b.memBusy = true;
+  (async () => {
+    const out = []; let total = Infinity;
+    for (let pn = 1; pn <= 2 && (pn - 1) * 100 < total; pn++) {
+      if (pn > 1) await new Promise(r => setTimeout(r, gapMs));
+      const j = await request(`/api/qt/clist/get?pn=${pn}&pz=100&po=1&np=1&fltt=2&invt=2&fid=f20&fs=b:${b.code}&fields=f12,f13,f14,f20`, false, 3);
+      const d = j && j.data; if (!d || !d.diff || !d.diff.length) { if (pn === 1) throw new Error('成分股为空'); break; }
+      total = d.total; let small = false;
+      for (const x of d.diff) { const cap = num(x.f20); if (cap == null) continue; if (cap < LD_CAP * 0.8) { small = true; break; } out.push([x.f13, String(x.f12), str(x.f14), cap]); }
+      if (small) break;
+    }
+    b.mem = out; b.memSrc = RELAY ? 'relay' : 'em'; mb.n++; mb.failN = 0;
+    if (lsOk && !RELAY) try { localStorage.setItem(LS + 'm2:' + b.code, JSON.stringify({ t: Date.now(), l: out })); } catch (e) { lsOk = false; }
+    softRender();
+  })().catch(() => { b.memFail = mb.fail = Date.now(); mb.failN++; }).finally(() => { mb.busy = false; mb.last = Date.now(); b.memBusy = false; });
+}
+function thsCode(k) { const c = k.slice(2); return c + (k[0] === '1' ? '.SH' : (/^(4|8|92)/.test(c) ? '.BJ' : '.SZ')); }
+function putQuote(k, o) { const q = stocks.get(k) || { code: k.slice(2), mk: +k[0], name: '', chg: null, amt: null, net: null, cap: null, ths: false, em: false }; Object.assign(q, o); stocks.set(k, q); }
+async function thsGet(path) {
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 12000); net.log.push(Date.now());
+  try { const r = await fetch(THS.host + path, { headers: { 'X-api-key': THS.key }, signal: ctl.signal, credentials: 'omit' }); if (!r.ok) throw new Error('HTTP ' + r.status); const j = await r.json(); if (!j || j.code !== 0) throw new Error('同花顺 ' + (j && j.code)); return j.data; }
+  finally { clearTimeout(tm); }
+}
+function queueLeaders() {
+  if (!S.booted) return; const want = [];
+  for (const c of S.velTop.ins.concat(S.velTop.outs, S.frontTop, S.pins[S.scope])) if (!want.includes(c)) want.push(c);
+  const ids = new Set(); mb.need = want.length;
+  for (const c of want) { const b = S.boards.get(c); if (!b) continue; if (!b.mem) ensureMembers(b); if (b.mem) for (const m of b.mem) ids.add(m[0] + '.' + m[1]); }
+  mb.got = want.filter(c => { const b = S.boards.get(c); return b && b.mem; }).length;
+  const now = Date.now(), ttl = RELAY ? (S.live ? 20000 : 120000) : (S.live ? 60000 : 900000); if (!ids.size) return;
+  if (THS.key && !RELAY && !THS.busy && !(THS.failN && now - THS.fail < boff(THS.failN))) {   // 1) 同花顺：涨幅、成交额
+    const full = now - THS.t > ttl, list = Array.from(ids).filter(k => full || !(stocks.get(k) || {}).ths);
+    if (list.length) {
+      const jobs = []; THS.busy = true;
+      for (let i = 0; i < list.length; i += 100) jobs.push(thsGet('/a-share/prices/snapshot?thscodes=' + list.slice(i, i + 100).map(thsCode).join(',')).catch(e => { if (/同花顺 3001/.test(e.message)) return { item: [] }; throw e; }));   // 3001 = 这批代码同花顺都不认识，当作没有数据
+      Promise.all(jobs).then(rs => {
+        for (const d of rs) for (const x of (d && d.item) || []) putQuote((String(x.thscode).endsWith('.SH') ? '1.' : '0.') + x.ticker, { chg: num(x.price_change_ratio_pct), amt: num(x.turnover), ths: true });
+        for (const k of list) if (!(stocks.get(k) || {}).ths) putQuote(k, { ths: true });
+        if (full) THS.t = Date.now(); THS.failN = 0; stockVer++; softRender();
+      }, () => { THS.fail = Date.now(); THS.failN++; }).finally(() => { THS.busy = false; });
+    }
+  }
+  if ((!THS.key || RELAY || S.ldBy === 'f62') && !qt.busy && !(qt.failN && now - qt.fail < boff(qt.failN))) {   // 2) 东方财富：主力净流入；没有同花顺 key 时兼取涨幅、成交额、市值
+    const full = now - qt.t > ttl, list = Array.from(ids).filter(k => full || !(stocks.get(k) || {}).em);
+    if (list.length) {
+      const jobs = []; qt.busy = true;
+      for (let i = 0; i < list.length; i += 400) jobs.push(request(`/api/qt/ulist.np/get?fltt=2&invt=2&secids=${list.slice(i, i + 400).join(',')}&fields=f12,f13,f14,f3,f6,f62,f20`, false, 2));
+      Promise.all(jobs).then(rs => {
+        for (const j of rs) for (const x of (j && j.data && j.data.diff) || []) { const k = x.f13 + '.' + x.f12, o = { name: str(x.f14), net: num(x.f62), cap: num(x.f20), em: true }; if (!(stocks.get(k) || {}).ths || !THS.key || RELAY) { o.chg = num(x.f3); o.amt = num(x.f6); } putQuote(k, o); }
+        for (const k of list) if (!(stocks.get(k) || {}).em) putQuote(k, { em: true });   // 接口没返回的（停牌、退市）记一笔，免得反复去问
+        if (full) qt.t = Date.now(); qt.failN = 0; stockVer++; softRender();
+      }, () => { qt.fail = Date.now(); qt.failN++; }).finally(() => { qt.busy = false; });
+    }
+  }
+}
+function leadersOf(b) {   // null = 还没读到；[] = 没有符合条件的成分股
+  if (!b.mem) return null;
+  const c = b.ldc; if (c && c.ver === stockVer && c.by === S.ldBy) { if (c.fb) S.ldFb = true; if (c.list === null) S.ldNoQ++; return c.list; }
+  let key = S.ldBy === 'f3' ? 'chg' : (S.ldBy === 'amt' ? 'amt' : 'net'), fb = false, quoted = 0, anyNet = false; const arr = [];
+  for (const m of b.mem) {
+    const q = stocks.get(m[0] + '.' + m[1]); if (!q || !(q.ths || q.em)) continue; quoted++;
+    const name = q.name || m[2] || '', cap = q.cap != null ? q.cap : m[3];
+    if (cap == null || cap < LD_CAP || !name || /ST|退/.test(name)) continue;
+    if (q.net != null) anyNet = true;
+    arr.push({ code: q.code, mk: q.mk, name, chg: q.chg, amt: q.amt, net: q.net, cap });
+  }
+  if (key === 'net' && !anyNet && arr.some(x => x.chg != null)) { key = 'chg'; fb = true; }   // 资金数据读不到：先按涨幅排，并在表头说明
+  const list = (b.mem.length && !quoted) ? null : arr.filter(x => x[key] != null).sort((x, y) => y[key] - x[key]).slice(0, 3);
+  b.ldc = { ver: stockVer, by: S.ldBy, list, fb }; if (fb) S.ldFb = true; if (list === null) S.ldNoQ++; return list;
+}
+function ldHtml(b) {
+  const L = leadersOf(b); if (!L) return '';
+  if (!L.length) return '<span class="w">没有 100 亿以上的成分股</span>';
+  return L.map(s => `<a href="https://quote.eastmoney.com/${s.mk === 1 ? 'sh' : (/^(4|8|92)/.test(s.code) ? 'bj' : 'sz')}${s.code}.html" target="_blank" rel="noopener">${esc(s.name)}<i class="${cls(s.chg)}">${s.chg == null ? '' : sgn(s.chg) + Math.abs(s.chg).toFixed(1) + '%'}</i></a>`).join('');
+}
+let softT = 0, softLast = 0;
+function softRender() { if (softT) return; softT = setTimeout(() => { softT = 0; softLast = Date.now(); if (!S.replay || !S.replay.loading) renderAll(true); }, Math.max(120, 900 - (Date.now() - softLast))); }
+
+/* ================= 派生指标 ================= */
+function scopeRows() {
+  const list = S.replay ? S.replay.codes : (S.lists[S.scope] || []);
+  const out = []; for (const c of list) { const b = S.boards.get(c); if (b && b.v && b.v.today != null) out.push(b); } return out;
+}
+function sampleAgo(b, ms) { const t = S.tClock - ms; for (let i = b.buf.length - 1; i >= 0; i--) if (b.buf[i][0] <= t) return (t - b.buf[i][0] < 75000) ? b.buf[i] : null; return null; }
+function lastIdx(a, m) { for (let i = Math.min(m, 240); i >= 0; i--) if (!isNaN(a[i])) return i; return -1; }
+function velOf(b, W) {   // 近 W 分钟主力净流入的速度（元/分钟）。优先用页面自己的采样，其次分钟线，最后用还没攒满的采样
+  const cur = b.v.today, now = S.tSec; if (cur == null || now <= 0) return null;
+  const buf = b.buf, n = buf.length, win = W * 60;
+  if (!S.replay && n >= 2) {
+    const target = now - win;
+    for (let i = n - 1; i >= 0; i--) if (buf[i][2] <= target) { const span = now - buf[i][2]; if (span <= win * 1.3 + 20) return { v: (cur - buf[i][1]) / (span / 60), span, warm: false }; break; }
+  }
+  if (b.min) {
+    const k = lastIdx(b.min, Math.max(0, Math.floor(now / 60) - W));
+    if (k >= 0) { const span = now - k * 60; if (span >= 50 && span <= win * 2 + 60) return { v: (cur - b.min[k]) / (span / 60), span, warm: false }; }
+  }
+  if (S.live && n >= 2) { const span = now - buf[0][2]; if (span >= 45 && span < win) return { v: (cur - buf[0][1]) / (span / 60), span, warm: true }; }
+  return null;
+}
+function derive(b) {
+  const v = b.v, d = b.d = { w: { 3: v.w3, 5: v.w5, 10: v.w10, 20: null }, p: { 3: v.p3, 5: v.p5, 10: v.p10, 20: null }, r: { 3: v.r3, 5: v.r5, 10: v.r10, 20: null }, streak: null, days: null };
+  if (b.past) {
+    const past = b.past, s = Math.sign(v.today || 0); let k = 0;
+    if (s !== 0) { k = 1; for (let i = past.length - 1; i >= 0; i--) { if (Math.sign(past[i][1]) === s) k++; else break; } }
+    d.streak = s * k; d.streakCap = k > past.length;
+    if (past.length >= 19) {
+      let sum = v.today || 0, g = 1 + (v.chg || 0) / 100, amt = v.amt || 0, netA = v.amt ? (v.today || 0) : 0;
+      for (let i = past.length - 19; i < past.length; i++) { const r = past[i]; sum += r[1]; g *= 1 + r[3] / 100; if (r[2]) { const a = r[1] / (r[2] / 100); if (a > 0 && isFinite(a)) { amt += a; netA += r[1]; } } }
+      d.w[20] = sum; d.r[20] = v.chg == null ? null : (g - 1) * 100; d.p[20] = amt > 0 ? netA / amt * 100 : null;
+    }
+    if (S.dates.length) d.days = S.dates.map(dt => dt === S.dataDate ? [dt, v.today, v.pct != null ? v.pct : v.pctEst, v.chg] : ((dt && b.pastMap.get(dt)) || null));
+  }
+  if (d.w[20] == null && v.w20x != null) d.w[20] = v.w20x;
+  const wN = d.w[S.winUse];
+  d.prior = (wN != null && v.today != null) ? wN - v.today : null;
+  d.cls = d.prior == null ? null : (v.today > 0 ? (d.prior > 0 ? 'A' : 'B') : (v.today < 0 ? (d.prior > 0 ? 'C' : 'D') : null));
+  const s60 = sampleAgo(b, 55000); d.spd = s60 ? v.today - s60[1] : null;
+  const ve = velOf(b, S.vwin); d.vel = ve ? ve.v : null; d.velSpan = ve ? ve.span : 0; d.velWarm = !!(ve && ve.warm);
+  d.mv = (S.metric === 'amt' || S.replay) ? v.today : ((v.pct != null && (b.scope === 'L1' || (v.amt || 0) >= PCT_FLOOR)) ? v.pct : null);
+}
+
+/* ================= 格式 ================= */
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sgn = v => v > 0 ? '+' : (v < 0 ? '−' : '');
+const cls = v => v > 0 ? 'pos' : (v < 0 ? 'neg' : 'zero');
+function yi(v, d) { if (v == null || !isFinite(v)) return '—'; const a = Math.abs(v / 1e8); const dd = d != null ? d : (a >= 1000 ? 0 : (a >= 10 ? 1 : 2)); return sgn(v) + a.toFixed(dd); }
+function yiU(v, d) { return v == null ? '—' : yi(v, d) + '<span class="u">亿</span>'; }
+function pc(v, d) { return (v == null || !isFinite(v)) ? '—' : sgn(v) + Math.abs(v).toFixed(d == null ? 2 : d) + '%'; }
+function velAbs(v) { const a = Math.abs(v / 1e8); return a >= 10 ? a.toFixed(1) : a.toFixed(2); }
+function velTx(v) { return v == null ? '—' : sgn(v) + velAbs(v); }
+function nowWord() { if (S.replay) return idxLabel(S.replay.m); if (S.live) return '此刻'; if (S.tSec <= 0) return '开盘前'; return session() === 'noon' ? '午休前' : '收盘前'; }
+function $(id) { return document.getElementById(id); }
+
+/* ================= 渲染：导语与大盘 ================= */
+function renderLead(rs) {
+  const byMv = rs.filter(b => b.d.mv != null).sort((a, b) => b.d.mv - a.d.mv);
+  const ins = byMv.filter(b => b.d.mv > 0), outs = byMv.filter(b => b.d.mv < 0).reverse();
+  const hl = $('headline'), unit = S.metric === 'amt';
+  const names = l => l.map(b => esc(b.name)).join('<span class="sep">、</span>');
+  const quiet = !rs.length || rs.every(b => Math.abs(b.v.today) < 1e6);
+  if (quiet) { hl.innerHTML = '<span class="k">' + (rs.length ? '等待开盘' : '正在读取') + '</span>' + (rs.length ? '今日还没有成交' : SCOPE_NAME[S.scope]); $('leadSub').textContent = ''; }
+  else if (!ins.length) { hl.innerHTML = '<span class="k">全线流出</span>' + names(outs.slice(-3).reverse()) + '<span class="k" style="margin-left:.5em">流出最少</span>'; }
+  else { hl.innerHTML = '<span class="k">' + (S.replay ? idxLabel(S.replay.m) + ' 主攻' : '今日主攻') + '</span>' + names(ins.slice(0, 3)); }
+  if (!quiet) {
+    const top3 = ins.slice(0, 3), sum3 = top3.reduce((s, b) => s + b.v.today, 0), posAll = rs.reduce((s, b) => s + Math.max(0, b.v.today), 0);
+    const nIn = rs.filter(b => b.v.today > 0).length;
+    let t = '';
+    if (top3.length) { t = `前${top3.length === 3 ? '三' : top3.length}个板块主力净流入合计 ${yi(sum3)} 亿`; if (S.scope !== 'C' && posAll > 0) t += `，占${SCOPE_NAME[S.scope]}全部净流入的 ${Math.round(sum3 / posAll * 100)}%`; t += '。'; }
+    t += `${rs.length} 个${SCOPE_NAME[S.scope]}板块里 ${nIn} 个净流入、${rs.length - nIn} 个净流出` + (unit ? '。' : '，当前按净占比排序。');
+    $('leadSub').textContent = t;
+  }
+  const item = (b, extra) => `<span data-code="${b.code}">${esc(b.name)}<i class="num ${cls(b.v.today)}" style="font-style:normal">${extra}</i></span>`;
+  const vitem = b => `<span data-code="${b.code}">${esc(b.name)}<i class="num ${cls(b.d.vel)}" style="font-style:normal">${velTx(b.d.vel)}亿/分</i></span>`;
+  const vs = rs.filter(b => b.d.vel != null && Math.abs(b.d.vel) >= 5e5), fast = vs.filter(b => b.d.vel > 0).sort((a, b) => b.d.vel - a.d.vel).slice(0, 4), flee = vs.filter(b => b.d.vel < 0).sort((a, b) => a.d.vel - b.d.vel).slice(0, 4);
+  const noV = `<span class="zero">${S.tSec <= 0 ? '开盘后出现' : (S.live ? '速度在打开页面约 1 分钟后出现' : (rs.length ? (RELAY ? '中转程序这段时间没有记录分时' : '正在读取分时数据') : '—'))}</span>`;
+  $('llFastK').textContent = (S.tSec <= 0 && !S.replay ? '此刻' : nowWord()) + '最快';
+  $('llFast').innerHTML = fast.length ? fast.map(vitem).join('') : (vs.length ? '<span class="zero">没有加速流入的板块</span>' : noV);
+  $('llFlee').innerHTML = flee.length ? flee.map(vitem).join('') : (vs.length ? '<span class="zero">没有加速流出的板块</span>' : noV);
+  $('leadLd').innerHTML = quiet ? '' : ins.slice(0, 3).map(b => { const h = ldHtml(b); return h && leadersOf(b).length ? `<span class="ld"><b>${esc(b.name)}</b>${h}</span>` : ''; }).join('');
+  const st = rs.filter(b => b.d.streak >= 3).sort((a, b) => b.v.today - a.v.today).slice(0, 5);
+  const histN = rs.filter(b => b.past).length;
+  $('llStreak').innerHTML = st.length ? st.map(b => item(b, b.d.streak + (b.d.streakCap ? '+' : '') + '天')).join('') : (histN < rs.length ? '<span class="zero">日线读取中</span>' : '<span class="zero">没有连续 3 天以上净流入的板块</span>');
+  const nw = rs.filter(b => b.d.cls === 'B').sort((a, b) => b.v.today - a.v.today).slice(0, 4);
+  $('llNew').innerHTML = nw.length ? nw.map(b => item(b, yi(b.v.today) + '亿')).join('') : '<span class="zero">没有由流出转为流入的板块</span>';
+}
+function renderMarket() {
+  const sh = S.idx.get('1.000001'), sz = S.idx.get('0.399001'), szA = S.idx.get('0.399106');
+  let net = (sh && sz && sh.net != null && sz.net != null) ? sh.net + sz.net : null;
+  const m = S.replay ? S.replay.m : 240;
+  if (S.replay && S.mktMin) net = valAt(S.mktMin, m);
+  const el = $('mkNet'); el.className = 'mk-v num ' + cls(net); el.innerHTML = yiU(net, 1);
+  if (sh && szA) {
+    const amt = (sh.amt || 0) + (szA.amt || 0); $('mkAmt').className = 'num'; $('mkAmt').textContent = amt >= 1e12 ? (amt / 1e12).toFixed(2) + ' 万亿' : Math.round(amt / 1e8) + ' 亿';
+    $('mkUp').textContent = (sh.up || 0) + (szA.up || 0); $('mkDn').textContent = (sh.dn || 0) + (szA.dn || 0);
+  }
+  $('mkIdx').innerHTML = IDX_SHOW.map(([k, n]) => { const x = S.idx.get(k); return x ? `<span>${n}<i class="num ${cls(x.chg)}" style="font-style:normal">${pc(x.chg)}</i></span>` : ''; }).join('');
+  // 分时迷你图
+  const svg = $('mkSpark'), a = S.mktMin; const W = svg.clientWidth || 200, H = 52;
+  if (!a) { svg.innerHTML = ''; return; }
+  let lo = 0, hi = 0, last = -1; for (let i = 0; i <= m; i++) if (!isNaN(a[i])) { lo = Math.min(lo, a[i]); hi = Math.max(hi, a[i]); last = i; }
+  if (last < 1 || hi === lo) { svg.innerHTML = ''; return; }
+  const x = i => 1 + i / 240 * (W - 2), y = v => 3 + (hi - v) / (hi - lo) * (H - 6); let p = '';
+  for (let i = 0; i <= last; i++) if (!isNaN(a[i])) p += (p ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(a[i]).toFixed(1);
+  const col = a[last] >= 0 ? 'var(--in)' : 'var(--out)';
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--tx-3)" stroke-width="1" stroke-dasharray="2 3"/><path d="${p}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/><circle cx="${x(last)}" cy="${y(a[last])}" r="3.5" fill="${col}" stroke="var(--ink-1)" stroke-width="2"/>`;
+}
+function valAt(a, m) { for (let i = Math.min(m, 240); i >= 0; i--) if (!isNaN(a[i])) return a[i]; return 0; }
+
+/* ================= 渲染：行列表（今日战线、速度榜共用） ================= */
+function putRows(els, mk, groups, fill) {
+  const first = new Map();
+  for (const [code, e] of els) if (e.isConnected) first.set(code, e.getBoundingClientRect().top);
+  groups.forEach(([g, list, emptyMsg], gi) => {
+    const keep = new Set(list.map(b => b.code));
+    for (const ch of Array.from(g.children)) if (!keep.has(ch.dataset.code)) ch.remove();
+    list.forEach((b, i) => { const e = mk(b.code); fill(e, b, i + 1, gi); if (g.children[i] !== e) g.insertBefore(e, g.children[i] || null); });
+    if (!list.length && !g.querySelector('.empty')) g.innerHTML = `<div class="empty">${emptyMsg}</div>`;
+  });
+  if (!REDUCED) for (const [code, e] of els) {
+    if (!e.isConnected) continue; const f = first.get(code); if (f == null) continue;
+    const dy = f - e.getBoundingClientRect().top; if (Math.abs(dy) < 1) continue;
+    e.style.transition = 'none'; e.style.transform = `translateY(${dy}px)`; e.offsetHeight; e.style.transition = 'transform .55s cubic-bezier(.2,.7,.2,1)'; e.style.transform = '';
+  }
+  for (const [code, e] of els) if (!e.isConnected) els.delete(code);
+}
+function setLd(el, cell, b) { const h = ldHtml(b); if (el._ld !== h) { cell.innerHTML = h; el._ld = h; } }
+
+/* ================= 渲染：今日战线 ================= */
+const rowEls = new Map();
+function rowEl(code) {
+  let el = rowEls.get(code); if (el) return el;
+  el = document.createElement('div'); el.className = 'row'; el.dataset.code = code; el.tabIndex = 0;
+  el.innerHTML = '<span class="rk"></span><span class="nm"></span><span class="bar"><i></i></span><span class="num amt"></span><span class="num pc"></span><span class="num chg"></span><span class="num spd"></span><span class="ld"></span>';
+  rowEls.set(code, el); return el;
+}
+function tagOf(b) {
+  const d = b.d, t = b.v.today;
+  if (t > 0) { if (d.streak >= 2) return ['连入' + d.streak + '天', '']; if (d.cls === 'B') return ['回流', '']; }
+  else if (t < 0) { if (d.streak <= -3) return ['连出' + (-d.streak) + '天', 'q']; if (d.cls === 'C') return ['转出', 'q']; }
+  return null;
+}
+function fillRow(el, b, rank, max) {
+  const c = el.children, v = b.v, d = b.d, tg = tagOf(b);
+  c[0].textContent = rank;
+  c[1].innerHTML = esc(b.name) + (tg ? `<i class="tag ${tg[1]}">${tg[0]}</i>` : '');
+  c[2].firstChild.style.width = Math.max(0.5, Math.abs(d.mv) / max * 100).toFixed(2) + '%';
+  c[3].className = 'num amt ' + cls(v.today) + (b.flash && !REDUCED ? ' flash' : ''); c[3].innerHTML = yiU(v.today);
+  c[4].textContent = pc(v.pct); c[4].className = 'num pc';
+  c[5].textContent = pc(v.chg); c[5].className = 'num chg ' + cls(v.chg);
+  c[6].textContent = (d.vel != null && Math.abs(d.vel) >= 5e5) ? (d.vel > 0 ? '▲' : '▼') + velAbs(d.vel) : '';
+  c[6].className = 'num spd ' + (d.vel > 0 ? 'pos' : 'neg');
+  setLd(el, c[7], b);
+  el.classList.toggle('pin', S.pins[S.scope].includes(b.code));
+  b.flash = 0;
+}
+function renderFront(rs) {
+  const el = rs.filter(b => b.d.mv != null);
+  const ins = el.filter(b => b.d.mv > 0).sort((a, b) => b.d.mv - a.d.mv).slice(0, N_IN);
+  const outs = el.filter(b => b.d.mv < 0).sort((a, b) => a.d.mv - b.d.mv).slice(0, N_OUT);
+  const max = Math.max(1e-9, ins.length ? ins[0].d.mv : 0, outs.length ? -outs[0].d.mv : 0);
+  S.frontTop = ins.concat(outs).map(b => b.code);
+  $('frontDesc').textContent = SCOPE_NAME[S.scope] + (S.metric === 'amt' ? '，按主力净流入额排序，条长同一刻度' : '，按主力净占比排序，条长同一刻度');
+  putRows(rowEls, rowEl, [[$('grpIn'), ins, rs.length ? '当前没有净流入的板块' : '正在读取板块数据'], [$('grpOut'), outs, rs.length ? '当前没有净流出的板块' : '']], (e, b, rank) => fillRow(e, b, rank, max));
+}
+
+/* ================= 渲染：速度榜 ================= */
+const svEls = new Map(); let svRank = new Map();
+function svEl(code) {
+  let el = svEls.get(code); if (el) return el;
+  el = document.createElement('div'); el.className = 'row'; el.dataset.code = code; el.tabIndex = 0;
+  el.innerHTML = '<span class="rk"></span><span class="nm"></span><span class="bar"><i></i></span><span class="num vel"></span><span class="num td"></span><span class="ld"></span>';
+  svEls.set(code, el); return el;
+}
+function renderSpeed(rs) {
+  const W = S.vwin, all = rs.filter(b => b.d.vel != null), have = all.filter(b => Math.abs(b.d.vel) >= 5e5);
+  const ins = have.filter(b => b.d.vel > 0).sort((a, b) => b.d.vel - a.d.vel).slice(0, N_VIN);
+  const outs = have.filter(b => b.d.vel < 0).sort((a, b) => a.d.vel - b.d.vel).slice(0, N_VOUT);
+  const max = Math.max(1e-9, ins.length ? ins[0].d.vel : 0, outs.length ? -outs[0].d.vel : 0);
+  S.velTop = { ins: ins.map(b => b.code), outs: outs.map(b => b.code) };
+  let t = S.replay ? `${idxLabel(S.replay.m)} 之前 ${W} 分钟主力净流入的速度` : (S.live ? `最近 ${W} 分钟主力净流入的速度，条长同一刻度` : (S.tSec <= 0 ? '今天还没开盘' : `${nowWord()} ${W} 分钟主力净流入的速度`));
+  if (!S.live && !S.replay && S.tSec > 0 && rs.length && all.length < rs.length) t += `，已读 ${all.length}/${rs.length} 个板块的分时`;
+  const warm = all.filter(b => b.d.velWarm);
+  if (warm.length && warm.length >= all.length / 2) { const sp = Math.round(warm.reduce((s, b) => s + b.d.velSpan, 0) / warm.length); t += `。窗口还没攒满，先按已有的 ${sp >= 60 ? Math.floor(sp / 60) + ' 分 ' + (sp % 60) + ' 秒' : sp + ' 秒'}算`; }
+  $('svDesc').textContent = t; $('bhNow').textContent = (S.tSec <= 0 && !S.replay) ? '此刻' : nowWord();
+  const prev = svRank, next = new Map(), hadRows = prev.size > 0;
+  const emptyIn = !rs.length ? '正在读取板块数据' : (all.length ? '这段时间没有加速流入的板块' : (S.tSec <= 0 ? '开盘后这里按速度给板块排位' : (S.live ? '打开页面约 1 分钟后出现速度，需要至少两次采样' : (RELAY ? '中转程序从启动时才开始记录分时，这段时间它没有数据。盘中开着它，这里就有了' : '正在读取分时数据'))));
+  putRows(svEls, svEl, [[$('svIn'), ins, emptyIn], [$('svOut'), outs, all.length ? '这段时间没有加速流出的板块' : '']], (el, b, rank, gi) => {
+    const c = el.children, v = b.v, d = b.d;
+    c[0].textContent = rank; c[1].textContent = b.name;
+    c[2].firstChild.style.width = Math.max(0.5, Math.abs(d.vel) / max * 100).toFixed(2) + '%';
+    c[3].className = 'num vel ' + cls(d.vel); c[3].textContent = velTx(d.vel);
+    c[4].className = 'num td ' + cls(v.today); c[4].textContent = yi(v.today, Math.abs(v.today) >= 1e9 ? 0 : 1);
+    setLd(el, c[5], b);
+    el.classList.toggle('pin', S.pins[S.scope].includes(b.code));
+    const p = prev.get(b.code); next.set(b.code, gi * 100 + rank);
+    if (!REDUCED && hadRows && !S.softPass && (p == null || (Math.floor(p / 100) === gi && p % 100 - rank >= 2))) { el.classList.remove('jump'); void el.offsetWidth; el.classList.add('jump'); }
+  });
+  svRank = next;
+}
+
+/* ================= 渲染：分时曲线 ================= */
+function chartSet(rs) {
+  const out = S.pins[S.scope].filter(c => rs.some(b => b.code === c)).slice(0, 4);
+  const byT = rs.slice().sort((a, b) => b.v.today - a.v.today);
+  for (const b of byT) { if (out.length >= 6 || b.v.today <= 0) break; if (!out.includes(b.code)) out.push(b.code); }
+  let k = 0; for (let i = byT.length - 1; i >= 0 && k < 2 && out.length < 8; i--) { const b = byT[i]; if (b.v.today >= 0) break; if (!out.includes(b.code)) { out.push(b.code); k++; } }
+  return out;
+}
+function niceStep(range, n) { const raw = range / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p; }
+function spread(items, gap, lo, hi) {
+  items.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < items.length; i++) if (items[i].y - items[i - 1].y < gap) items[i].y = items[i - 1].y + gap;
+  if (items.length && items[items.length - 1].y > hi) { items[items.length - 1].y = hi; for (let i = items.length - 2; i >= 0; i--) if (items[i + 1].y - items[i].y < gap) items[i].y = items[i + 1].y - gap; }
+  if (items.length && items[0].y < lo) { items[0].y = lo; for (let i = 1; i < items.length; i++) if (items[i].y - items[i - 1].y < gap) items[i].y = items[i - 1].y + gap; }
+}
+let curveGeo = null;
+function renderCurve(rs) {
+  const box = $('curveBox'), codes = chartSet(rs);
+  for (const c of Array.from(S.colors.keys())) if (!codes.includes(c)) S.colors.delete(c);
+  for (const c of codes) if (!S.colors.has(c)) { const used = new Set(S.colors.values()); let s = 0; while (used.has(s)) s++; S.colors.set(c, s); }
+  const mNow = S.replay ? S.replay.m : minuteIdx(S.tData || nowEpoch()), sess = session();
+  const series = [];
+  for (const c of codes) {
+    const b = S.boards.get(c); if (!b.min && b.minState !== 1 && Date.now() - (b.minFail || 0) > 20000) ensureMin(b).then(softRender);
+    if (!b.min) continue;
+    const pts = []; for (let i = 0; i <= Math.min(mNow, 240); i++) if (!isNaN(b.min[i])) pts.push([i, b.min[i]]);
+    if (!S.replay && mNow > 0 && b.v.today != null && (!pts.length || pts[pts.length - 1][0] <= mNow)) { if (pts.length && pts[pts.length - 1][0] === mNow) pts[pts.length - 1][1] = b.v.today; else pts.push([mNow, b.v.today]); }
+    if (pts.length) series.push({ b, pts, col: `var(--s${S.colors.get(c)})` });
+  }
+  const W = box.clientWidth || 600, H = box.clientHeight || 290, showV = W >= 640, L = 40, R = W < 520 ? 104 : (showV ? 204 : 132), T = 10, B = 22;
+  if (!series.length) { box.innerHTML = `<div class="empty">${rs.length ? (sess === 'pre' || mNow === 0 ? '开盘后这里出现各板块的分时净流入曲线' : '正在读取分时数据') : ''}</div>`; curveGeo = null; return; }
+  let lo = 0, hi = 0; for (const s of series) for (const p of s.pts) { if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
+  if (hi === lo) hi = lo + 1e8; const pad = (hi - lo) * 0.06; lo -= lo < 0 ? pad : 0; hi += pad;
+  const x = i => L + i / 240 * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B), step = niceStep(hi - lo, 4);
+  let g = '';
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) { const yy = y(v).toFixed(1), z = Math.abs(v) < step / 1e6; g += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="${z ? 'var(--tx-3)' : 'var(--hair)'}" stroke-width="1"/><text x="${L - 6}" y="${+yy + 4}" text-anchor="end" class="ax">${z ? '0' : (v / 1e8).toFixed(Math.abs(step) < 1e8 ? 1 : 0)}</text>`; }
+  for (const [i, lb] of [[0, '9:30'], [60, '10:30'], [120, '11:30/13:00'], [180, '14:00'], [240, '15:00']]) g += `<line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H - B}" stroke="var(--hair)" stroke-width="1"/><text x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === 240 ? 'end' : 'middle'}" class="ax">${lb}</text>`;
+  const labels = [];
+  for (const s of series) {
+    let p = ''; for (const q of s.pts) p += (p ? 'L' : 'M') + x(q[0]).toFixed(1) + ',' + y(q[1]).toFixed(1);
+    const last = s.pts[s.pts.length - 1];
+    g += `<path d="${p}" fill="none" stroke="${s.col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" data-code="${s.b.code}" class="ln"/><circle cx="${x(last[0])}" cy="${y(last[1])}" r="3.5" fill="${s.col}" stroke="var(--ink-1)" stroke-width="2"/>`;
+    labels.push({ s, y: y(last[1]), y0: y(last[1]), x0: x(last[0]), v: last[1] });
+  }
+  spread(labels, 15, T + 6, H - B - 2);
+  let fastest = null; for (const l of labels) { const ve = l.s.b.d.vel; if (ve != null && ve >= 5e5 && (!fastest || ve > fastest.s.b.d.vel)) fastest = l; }
+  for (const l of labels) g += `<path d="M${l.x0 + 5},${l.y0.toFixed(1)}L${W - R + 6},${l.y.toFixed(1)}h5" fill="none" stroke="${l.s.col}" stroke-width="1" opacity=".55"/><rect x="${W - R + 13}" y="${l.y - 4}" width="9" height="8" rx="1" fill="${l.s.col}"/><text x="${W - R + 26}" y="${l.y + 4}" class="lb" data-code="${l.s.b.code}">${esc(l.s.b.name.length > 7 ? l.s.b.name.slice(0, 6) + '…' : l.s.b.name)} <tspan class="lv">${yi(l.v, Math.abs(l.v) >= 1e9 ? 0 : 1)}</tspan>${showV && l.s.b.d.vel != null && Math.abs(l.s.b.d.vel) >= 5e5 ? ` <tspan class="${l.s.b.d.vel > 0 ? 'vu' : 'vd'}">${l.s.b.d.vel > 0 ? '▲' : '▼'}${velAbs(l.s.b.d.vel)}</tspan>${l === fastest && labels.length > 1 ? ' <tspan class="vf">最快</tspan>' : ''}` : ''}</text>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="各板块分时主力净流入"><style>.ax{font:500 11.5px var(--num);fill:var(--tx-3)}.lb{font:13px var(--cn);fill:var(--tx-1);cursor:pointer}.lv{font:500 13.5px var(--num);fill:var(--tx-2)}.vu{font:500 12px var(--num);fill:var(--in-tx)}.vd{font:500 12px var(--num);fill:var(--out-tx)}.vf{font:600 11.5px var(--cn);fill:var(--amber)}</style>${g}<g id="cvHover"></g><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent" id="cvHit"/></svg>`;
+  curveGeo = { L, R, T, B, W, H, x, y, series, mNow };
+}
+function curveHover(ev) {
+  const G = curveGeo; if (!G) return; const box = $('curveBox').getBoundingClientRect(), px = ev.clientX - box.left;
+  const i = Math.max(0, Math.min(G.mNow, Math.round((px - G.L) / (G.W - G.L - G.R) * 240)));
+  const rows = []; let dots = `<line x1="${G.x(i)}" x2="${G.x(i)}" y1="${G.T}" y2="${G.H - G.B}" stroke="var(--tx-2)" stroke-width="1"/>`;
+  for (const s of G.series) { let v = null; for (let k = s.pts.length - 1; k >= 0; k--) if (s.pts[k][0] <= i) { v = s.pts[k][1]; break; } if (v == null) continue; rows.push([s, v]); dots += `<circle cx="${G.x(i)}" cy="${G.y(v)}" r="4" fill="${s.col}" stroke="var(--ink-1)" stroke-width="2"/>`; }
+  document.getElementById('cvHover').innerHTML = dots; rows.sort((a, b) => b[1] - a[1]);
+  showTip(`<h4>${idxLabel(i)}</h4><table>${rows.map(([s, v]) => `<tr><td><i class="sw" style="background:${s.col}"></i>${esc(s.b.name)}</td><td class="${cls(v)}">${yi(v)} 亿</td></tr>`).join('')}</table>`, ev);
+}
+
+/* ================= 渲染：近 30 分钟（速度榜上的板块） ================= */
+function zoomSet(rs) {
+  const ok = new Set(rs.map(b => b.code)), T = S.velTop, out = [], add = c => { if (out.length < 8 && ok.has(c) && !out.includes(c)) out.push(c); };
+  S.pins[S.scope].slice(0, 3).forEach(add); T.ins.slice(0, 3).forEach(add); T.outs.slice(0, 2).forEach(add);
+  const onList = new Set(T.ins.concat(T.outs)); for (const c of S.zcolors.keys()) if (onList.has(c)) add(c);   // 已在图上、还在榜里的先留着，减少线条进进出出
+  T.ins.slice(3, 5).forEach(add); T.outs.slice(2, 3).forEach(add);
+  return out;
+}
+function winSeries(b, m0, m1) {
+  const a = b.min, live = []; let from = Infinity;
+  if (!S.replay) for (const s of b.buf) { const x = s[2] / 60; if (x < m0 || x > m1 + 0.02) continue; if (live.length && live[live.length - 1][0] === x) live[live.length - 1][1] = s[1]; else { if (from === Infinity) from = x; live.push([x, s[1]]); } }
+  const pts = [];
+  if (a) for (let i = Math.max(0, Math.ceil(m0)); i <= Math.min(240, Math.floor(Math.min(m1, from - 0.001))); i++) if (!isNaN(a[i])) pts.push([i, a[i]]);
+  for (const p of live) pts.push(p);
+  if (!S.replay && b.v.today != null && pts.length && pts[pts.length - 1][0] < m1 - 0.02) pts.push([m1, b.v.today]);
+  if (pts.length < 2) return null;
+  let base = null;
+  if (a) { const k = lastIdx(a, Math.floor(m0)); if (k >= 0 && Math.floor(m0) - k <= 2) base = a[k]; }
+  if (base == null && !S.replay) for (let i = b.buf.length - 1; i >= 0; i--) if (b.buf[i][2] / 60 <= m0) { if (m0 - b.buf[i][2] / 60 <= 2) base = b.buf[i][1]; break; }
+  const partial = base == null; if (partial) base = pts[0][1];
+  return { pts: pts.map(p => [p[0], p[1] - base]), partial };
+}
+let zoomGeo = null;
+function renderZoom(rs) {
+  const box = $('zoomBox'), codes = zoomSet(rs), m1 = S.tSec / 60;
+  for (const c of Array.from(S.zcolors.keys())) if (!codes.includes(c)) S.zcolors.delete(c);
+  for (const c of codes) if (!S.zcolors.has(c)) { const used = new Set(S.zcolors.values()); let s = (S.colors.has(c) && !used.has(S.colors.get(c))) ? S.colors.get(c) : 0; while (used.has(s)) s++; S.zcolors.set(c, s); }
+  $('zoomTitle').textContent = S.replay ? `${idxLabel(S.replay.m)} 前 ${ZOOM_MIN} 分钟` : ((S.live || S.tSec <= 0) ? `近 ${ZOOM_MIN} 分钟` : `${nowWord()} ${ZOOM_MIN} 分钟`);
+  const x0 = Math.max(0, m1 - ZOOM_MIN), x1 = x0 + ZOOM_MIN, series = [];
+  for (const c of codes) {
+    const b = S.boards.get(c); if (!b.min && b.minState !== 1 && Date.now() - (b.minFail || 0) > 20000) ensureMin(b).then(softRender);
+    const w = winSeries(b, x0, m1); if (w) series.push({ b, pts: w.pts, partial: w.partial, col: `var(--s${S.zcolors.get(c)})` });
+  }
+  const W = box.clientWidth || 520, H = box.clientHeight || 316, L = 40, R = W < 440 ? 100 : 128, T = 16, B = 22;
+  if (!series.length) { box.innerHTML = `<div class="empty">${!rs.length ? '' : (m1 <= 0 ? '开盘后这里出现速度榜上各板块最近 30 分钟的走势' : (codes.length ? '正在读取分时数据' : (S.live ? '速度榜出现后，这里画出榜上板块最近 30 分钟的走势' : (RELAY ? '中转程序从启动时才开始记录分时，盘中开着它这里才有走势' : '正在读取分时数据'))))}</div>`; zoomGeo = null; return; }
+  let lo = 0, hi = 0; for (const s of series) for (const p of s.pts) { if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
+  if (hi - lo < 2e7) { hi += 1e7; lo -= lo < 0 ? 1e7 : 0; } const pad = (hi - lo) * 0.07; lo -= lo < 0 ? pad : 0; hi += pad;
+  const x = m => L + (m - x0) / ZOOM_MIN * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B), step = niceStep(hi - lo, 4);
+  let g = '';
+  const vw = Math.min(S.vwin, m1 - x0); if (vw > 0) g += `<rect x="${x(m1 - vw).toFixed(1)}" y="${T}" width="${(x(m1) - x(m1 - vw)).toFixed(1)}" height="${H - T - B}" fill="var(--amber)" opacity=".07"/><text x="${(x(m1) - 3).toFixed(1)}" y="${T - 4}" text-anchor="end" class="ax">速度窗口 ${S.vwin} 分</text>`;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) { const yy = y(v).toFixed(1), z = Math.abs(v) < step / 1e6; g += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="${z ? 'var(--tx-3)' : 'var(--hair)'}" stroke-width="1"/><text x="${L - 6}" y="${+yy + 4}" text-anchor="end" class="ax">${z ? '0' : sgn(v) + Math.abs(v / 1e8).toFixed(Math.abs(step) < 1e8 ? (Math.abs(step) < 1e7 ? 2 : 1) : 0)}</text>`; }
+  for (let k = Math.ceil(x0 / 10) * 10; k <= x1 + 1e-6; k += 10) g += `<line x1="${x(k).toFixed(1)}" x2="${x(k).toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--hair)" stroke-width="1"/><text x="${x(k).toFixed(1)}" y="${H - 6}" text-anchor="${k - x0 < 1 ? 'start' : (x1 - k < 1 ? 'end' : 'middle')}" class="ax">${k === 120 ? '11:30/13:00' : idxLabel(k)}</text>`;
+  const labels = [];
+  for (const s of series) {
+    let p = ''; for (const q of s.pts) p += (p ? 'L' : 'M') + x(q[0]).toFixed(1) + ',' + y(q[1]).toFixed(1);
+    const last = s.pts[s.pts.length - 1];
+    g += `<path d="${p}" fill="none" stroke="${s.col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${s.partial ? ' stroke-dasharray="5 4"' : ''}/><circle cx="${x(last[0]).toFixed(1)}" cy="${y(last[1]).toFixed(1)}" r="3.5" fill="${s.col}" stroke="var(--ink-1)" stroke-width="2"/>`;
+    labels.push({ s, y: y(last[1]), y0: y(last[1]), x0: x(last[0]), v: last[1] });
+  }
+  spread(labels, 15, T + 6, H - B - 2);
+  for (const l of labels) g += `<path d="M${(l.x0 + 5).toFixed(1)},${l.y0.toFixed(1)}L${W - R + 6},${l.y.toFixed(1)}h5" fill="none" stroke="${l.s.col}" stroke-width="1" opacity=".55"/><rect x="${W - R + 13}" y="${l.y - 4}" width="9" height="8" rx="1" fill="${l.s.col}"/><text x="${W - R + 26}" y="${l.y + 4}" class="lb" data-code="${l.s.b.code}">${esc(l.s.b.name.length > 6 ? l.s.b.name.slice(0, 5) + '…' : l.s.b.name)} <tspan class="lv">${yi(l.v, Math.abs(l.v) >= 1e9 ? 0 : (Math.abs(l.v) >= 1e8 ? 1 : 2))}</tspan></text>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="速度榜上各板块最近 30 分钟的主力净流入变化"><style>.ax{font:500 11.5px var(--num);fill:var(--tx-3)}.lb{font:13px var(--cn);fill:var(--tx-1);cursor:pointer}.lv{font:500 13.5px var(--num);fill:var(--tx-2)}</style>${g}<g id="zmHover"></g><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent" id="zmHit"/></svg>`;
+  zoomGeo = { L, R, T, B, W, H, x, y, x0, m1, series };
+}
+function zoomHover(ev) {
+  const G = zoomGeo; if (!G) return; const box = $('zoomBox').getBoundingClientRect(), px = ev.clientX - box.left;
+  const m = Math.max(G.x0, Math.min(G.m1, G.x0 + (px - G.L) / (G.W - G.L - G.R) * ZOOM_MIN));
+  const rows = []; let dots = `<line x1="${G.x(m)}" x2="${G.x(m)}" y1="${G.T}" y2="${G.H - G.B}" stroke="var(--tx-2)" stroke-width="1"/>`;
+  for (const s of G.series) { let v = null; for (let k = s.pts.length - 1; k >= 0; k--) if (s.pts[k][0] <= m + 1e-6) { v = s.pts[k][1]; break; } if (v == null) continue; rows.push([s, v]); dots += `<circle cx="${G.x(m)}" cy="${G.y(v)}" r="4" fill="${s.col}" stroke="var(--ink-1)" stroke-width="2"/>`; }
+  document.getElementById('zmHover').innerHTML = dots; rows.sort((a, b) => b[1] - a[1]);
+  showTip(`<h4>${idxLabel(Math.floor(m))} 相对窗口起点</h4><table>${rows.map(([s, v]) => `<tr><td><i class="sw" style="background:${s.col}"></i>${esc(s.b.name)}</td><td class="${cls(v)}">${yi(v)} 亿</td></tr>`).join('')}</table>`, ev);
+}
+
+/* ================= 渲染：象限 ================= */
+function renderQuad(rs) {
+  const box = $('quadBox'), N = S.winUse; $('quadTitle').textContent = `今日 × 前${N - 1}日`;
+  $('quadDesc').textContent = '横轴是前' + (N - 1) + '日累计净流入，纵轴是今日，单位亿，刻度做了开方压缩' + (S.winUse !== S.win ? '。3 日窗口要等中转程序攒满 3 天，先按 5 日显示' : '');
+  const pts = rs.filter(b => b.d.prior != null);
+  const W = box.clientWidth || 420, H = box.clientHeight || 300, L = 34, R = 10, T = 24, B = 40;
+  if (!pts.length) { box.innerHTML = `<div class="empty">${rs.length ? (N === 20 ? '20 日窗口需要日线，正在后台读取' : '暂无数据') : ''}</div>`; return; }
+  const mx = Math.max(1e8, ...pts.map(b => Math.abs(b.d.prior))), my = Math.max(1e8, ...pts.map(b => Math.abs(b.v.today)));
+  const cx = (L + W - R) / 2, cy = (T + H - B) / 2, hw = (W - L - R) / 2, hh = (H - T - B) / 2;
+  const sx = v => cx + Math.sign(v) * Math.sqrt(Math.abs(v) / mx) * hw * .93, sy = v => cy - Math.sign(v) * Math.sqrt(Math.abs(v) / my) * hh * .93;
+  const cnt = { A: 0, B: 0, C: 0, D: 0 }; for (const b of pts) if (b.d.cls) cnt[b.d.cls]++;
+  let g = `<rect x="${cx}" y="${T}" width="${hw}" height="${hh}" fill="var(--in)" opacity=".07"/><rect x="${L}" y="${cy}" width="${hw}" height="${hh}" fill="var(--out)" opacity=".07"/>`;
+  const ticks = m => [1, 5, 20, 50, 100, 200, 500, 1000, 2000].map(t => t * 1e8).filter(t => t <= m * 1.001).slice(-3);
+  for (const t of ticks(mx)) for (const s of [-1, 1]) g += `<line x1="${sx(s * t)}" x2="${sx(s * t)}" y1="${T}" y2="${H - B}" stroke="var(--hair)"/><text x="${sx(s * t)}" y="${H - B + 14}" text-anchor="middle" class="ax">${s < 0 ? '−' : ''}${t / 1e8}</text>`;
+  for (const t of ticks(my)) for (const s of [-1, 1]) g += `<line x1="${L}" x2="${W - R}" y1="${sy(s * t)}" y2="${sy(s * t)}" stroke="var(--hair)"/><text x="${L - 5}" y="${sy(s * t) + 4}" text-anchor="end" class="ax">${s < 0 ? '−' : ''}${t / 1e8}</text>`;
+  g += `<line x1="${L}" x2="${W - R}" y1="${cy}" y2="${cy}" stroke="var(--tx-3)"/><line x1="${cx}" x2="${cx}" y1="${T}" y2="${H - B}" stroke="var(--tx-3)"/>`;
+  g += `<text x="${W - R}" y="14" text-anchor="end" class="qc"><tspan class="qa">持续进攻</tspan> ${cnt.A} 个</text><text x="${L}" y="14" class="qc">今日回流 ${cnt.B} 个</text><text x="${W - R}" y="${H - 5}" text-anchor="end" class="qc">转为流出 ${cnt.C} 个</text><text x="${L}" y="${H - 5}" class="qc">持续撤退 ${cnt.D} 个</text>`;
+  const ma = Math.max(...pts.map(b => b.v.amt || 0), 1); const sorted = pts.slice().sort((a, b) => (b.v.amt || 0) - (a.v.amt || 0));
+  for (const b of sorted) { const r = 3 + Math.sqrt((b.v.amt || 0) / ma) * 9, pin = S.pins[S.scope].includes(b.code); g += `<circle cx="${sx(b.d.prior).toFixed(1)}" cy="${sy(b.v.today).toFixed(1)}" r="${r.toFixed(1)}" fill="${b.v.today >= 0 ? 'var(--in)' : 'var(--out)'}" fill-opacity=".62" stroke="${pin ? 'var(--amber)' : 'var(--ink-1)'}" stroke-width="${pin ? 2 : 1.5}" data-code="${b.code}" class="qd"/>`; }
+  const want = new Set(); const byT = pts.slice().sort((a, b) => b.v.today - a.v.today), byP = pts.slice().sort((a, b) => b.d.prior - a.d.prior);
+  for (const b of byT.slice(0, 5)) want.add(b); for (const b of byT.slice(-3)) want.add(b); for (const b of byP.slice(0, 3)) want.add(b); for (const b of byP.slice(-2)) want.add(b);
+  for (const c of S.pins[S.scope]) { const b = pts.find(p => p.code === c); if (b) want.add(b); }
+  const placed = [];
+  for (const b of want) {
+    const px = sx(b.d.prior), py = sy(b.v.today), w = b.name.length * 12.5 + 4; let bx = px + 8, by = py - 6; if (bx + w > W - R) bx = px - 8 - w; if (by < T + 12) by = py + 16;
+    const box2 = [bx, by - 11, bx + w, by + 3]; if (placed.some(q => !(box2[2] < q[0] || box2[0] > q[2] || box2[3] < q[1] || box2[1] > q[3]))) continue;
+    placed.push(box2); g += `<text x="${bx.toFixed(1)}" y="${by.toFixed(1)}" class="ql" data-code="${b.code}">${esc(b.name)}</text>`;
+  }
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="今日与前几日净流入象限图"><style>.ax{font:500 11px var(--num);fill:var(--tx-3)}.qc{font:12px var(--cn);fill:var(--tx-2)}.qa{fill:var(--in-tx);font-weight:600}.ql{font:12px var(--cn);fill:var(--tx-1);paint-order:stroke;stroke:var(--ink-1);stroke-width:3px;cursor:pointer}.qd{cursor:pointer}</style>${g}</svg>`;
+}
+
+/* ================= 渲染：多日热力表 ================= */
+function mix(a, b, t) { return `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)})`; }
+const C_MID = [27, 40, 56], C_IN = [226, 72, 62], C_OUT = [20, 150, 168];
+function renderHeat(rs) {
+  const tb = $('heat'), N = S.winUse, key = S.sortKey || ('w' + N);
+  const val = (b, k) => k === 'today' ? b.v.today : k === 'streak' ? b.d.streak : k === 'r' ? b.d.r[N] : b.d.w[+k.slice(1)];
+  const have = rs.filter(b => val(b, key) != null).sort((a, b) => val(b, key) - val(a, key));
+  const histN = rs.filter(b => b.past).length, loading = rs.filter(b => b.histState === 1).length;
+  $('histProg').textContent = (rs.length && histN < rs.length) ? `日线读取中 ${histN}/${rs.length}` : '';
+  let list, gapAt = -1;
+  if (S.showAll || have.length <= 26) list = have; else { list = have.slice(0, 18).concat(have.slice(-8)); gapAt = 18; }
+  let clamp = 3; { const a = []; for (const b of rs) if (b.d.days) for (const c of b.d.days) if (c && c[2] != null) a.push(Math.abs(c[2])); if (a.length > 50) { a.sort((x, y) => x - y); clamp = Math.max(1.5, a[Math.floor(a.length * 0.93)]); } }
+  const th = (k, t, c) => `<th class="srt ${key === k ? 'on' : ''} ${c || ''}" data-k="${k}">${t}${key === k ? ' ▾' : ''}</th>`;
+  let h = '<colgroup><col class="cn">' + '<col class="cc">'.repeat(10) + '<col class="cs">'.repeat(7) + '</colgroup><thead><tr><th>板块</th>';
+  for (let i = 0; i < 10; i++) { const dt = S.dates[i]; h += `<th class="d">${dt ? (i === 9 ? '今日' : dt.slice(5)) : '—'}</th>`; }
+  h += th('today', '今日') + th('w3', '3日') + th('w5', '5日') + th('w10', '10日') + th('w20', '20日') + th('streak', '连续') + th('r', N + '日涨跌') + '</tr></thead><tbody>';
+  const sum = v => `<td class="s ${cls(v)}">${v == null ? '—' : yi(v, Math.abs(v) >= 1e9 ? 1 : 2)}</td>`;
+  list.forEach((b, ri) => {
+    if (ri === gapAt) h += `<tr class="gap"><td colspan="18">以下是按当前排序的最后 8 个</td></tr>`;
+    h += `<tr data-code="${b.code}"><td class="n" title="${esc(b.name)}">${esc(b.name)}</td>`;
+    for (let i = 0; i < 10; i++) {
+      const c = b.d.days && b.d.days[i];
+      if (!c || c[1] == null) { h += '<td class="c na"></td>'; continue; }
+      const p = c[2], t = p == null ? Math.min(1, Math.abs(c[1]) / 1e9) : Math.min(1, Math.abs(p) / clamp), col = mix(C_MID, c[1] >= 0 ? C_IN : C_OUT, Math.pow(t, 0.8)), a = Math.abs(c[1] / 1e8);
+      h += `<td class="c${i === 9 ? ' td' : ''}" style="background:${col}" data-di="${i}">${sgn(c[1])}${a >= 10 ? a.toFixed(0) : a.toFixed(1)}</td>`;
+    }
+    const st = b.d.streak;
+    h += sum(b.v.today) + sum(b.d.w[3]) + sum(b.d.w[5]) + sum(b.d.w[10]) + sum(b.d.w[20]) + `<td class="s ${cls(st)}">${st == null ? '—' : (st > 0 ? '入' : st < 0 ? '出' : '') + Math.abs(st) + (b.d.streakCap ? '+' : '') + '天'}</td><td class="s ${cls(b.d.r[N])}">${pc(b.d.r[N], 1)}</td></tr>`;
+  });
+  if (!list.length) h += `<tr><td colspan="18" class="n" style="position:static;color:var(--tx-3)">${rs.length ? (key === 'w20' || key === 'streak' ? '这一列需要日线，正在后台读取' : '暂无数据') : '正在读取板块数据'}</td></tr>`;
+  tb.innerHTML = h + '</tbody>';
+  $('heatWrap').classList.toggle('all', S.showAll); $('btnAll').setAttribute('aria-pressed', S.showAll); $('btnAll').textContent = S.showAll ? '只看两端' : '显示全部';
+}
+
+/* ================= 异动 ================= */
+const LEVELS = [10, 20, 50, 100, 150, 200, 300, 500, 800].map(x => x * 1e8);
+function detect(rs) {
+  if (!rs.length) return; const t = S.tClock, add = (b, kind, text, s) => { const key = b.code + kind; if (S.cool.get(key) > t - 180000) return; S.cool.set(key, t); S.events.unshift({ t, code: b.code, text, s, fresh: true }); };
+  S.cool = S.cool || new Map();
+  const mins = Math.max(5, S.replay ? S.replay.m : minuteIdx(t)), pace = b => Math.abs(b.v.today) / mins;
+  const sp = rs.filter(b => b.d.spd != null && Math.abs(b.d.spd) >= Math.max(1e8, 2 * pace(b))).sort((a, b) => Math.abs(b.d.spd) - Math.abs(a.d.spd)).slice(0, 2);
+  for (const b of sp) { const k = pace(b) > 0 ? Math.abs(b.d.spd) / pace(b) : 0; add(b, 'spd', `${b.name} 1 分钟净${b.d.spd > 0 ? '流入' : '流出'} ${yi(Math.abs(b.d.spd), 1).replace('+', '')} 亿${k >= 2 && k < 50 ? '，是今日均速的 ' + k.toFixed(1) + ' 倍' : ''}，累计 ${yi(b.v.today, 1)} 亿`, b.d.spd); }
+  for (const b of rs) {
+    const n = b.buf.length; if (n < 2) continue; const prev = b.buf[n - 2][1], cur = b.buf[n - 1][1]; if (t - b.buf[n - 2][0] > 150000) continue;
+    if (Math.abs(prev) >= 3e7 && Math.abs(cur) >= 3e7 && Math.sign(prev) !== Math.sign(cur)) add(b, 'flip', `${b.name} 由净${prev > 0 ? '流入' : '流出'}转为净${cur > 0 ? '流入' : '流出'}`, cur);
+    for (const L of LEVELS) { if (prev < L && cur >= L) add(b, 'up' + L, `${b.name} 净流入突破 ${L / 1e8} 亿`, 1); if (prev > -L && cur <= -L) add(b, 'dn' + L, `${b.name} 净流出扩大到 ${L / 1e8} 亿`, -1); }
+  }
+  const top = rs.filter(b => b.v.today > 0).sort((a, b) => b.v.today - a.v.today).slice(0, 5).map(b => b.code);
+  if (S.prevTop && S.prevTop.scope === S.scope) top.forEach((c, i) => { if (!S.prevTop.codes.includes(c)) { const b = S.boards.get(c); add(b, 'top', `${b.name} 进入净流入前五，现在第 ${i + 1}`, 1); } });
+  S.prevTop = { scope: S.scope, codes: top };
+  if (S.events.length > 60) S.events.length = 60;
+}
+function renderFeed() {
+  const el = $('feed');
+  if (!S.events.length) { const s = session(); el.innerHTML = `<li style="grid-template-columns:1fr;color:var(--tx-3)">${S.replay ? '回放开始后这里会出现当时的异动' : (s === 'open' ? '页面打开约 1 分钟后开始出现异动' : '休市时没有新的异动。点右上角“回放当日”可以看最近一个交易日的过程')}</li>`; return; }
+  el.innerHTML = S.events.slice(0, 40).map(e => `<li class="${e.fresh && !REDUCED ? 'new' : ''}" data-code="${e.code}"><time>${hms(e.t).slice(0, S.replay ? 5 : 8)}</time><span class="${e.s > 0 ? 'pos' : 'neg'}">${esc(e.text)}</span></li>`).join('');
+  for (const e of S.events) e.fresh = false;
+}
+
+/* ================= 状态栏 ================= */
+function renderStatus(beat) {
+  const dot = $('dot'), tx = $('stText'), s = session(); let c = '', t = '';
+  const dt = S.tData ? `数据时间 <b class="num">${ymd(S.tData).slice(5)} ${hms(S.tData)}</b>` : '';
+  if (S.replay) { c = 'wait'; t = `回放 ${S.replay.date.slice(5)}，实时刷新已暂停`; }
+  else if (S.err && emAfterClose()) { c = 'wait'; t = '东方财富收盘后暂不提供板块数据，通常当晚恢复。' + (S.booted && S.tData ? '现在显示的是收盘前最后读到的数据　' + dt : '收盘后想看，请双击「启动看板.command」改走万得') + (relayInfo ? '　万得中转正在做首次读取，好了会自动切过去' : ''); }
+  else if (S.err) { c = 'err'; t = `${RELAY ? '中转程序' : '东方财富'}没有响应（${esc(S.err)}），${fmtWait(S.nextAt - Date.now())}后重试` + (!RELAY && (S.errN || 0) >= 3 ? (relayInfo ? '；万得中转正在做首次读取，好了会自动切过去' : '；双击「启动看板.command」可改走万得') : ''); }
+  else if (!S.booted) { c = 'wait'; t = '正在连接数据源'; }
+  else if (S.paused) { c = 'wait'; t = '已暂停刷新　' + dt; }
+  else if (s === 'open' && !S.holiday) { const lag = Math.max(0, Math.round((nowEpoch() - S.tData) / 1000)); c = 'live'; t = `盘中　${dt}　滞后 <b class="num">${lag}</b> 秒　请求 <b class="num">${reqRate().toFixed(1)}</b>/秒`; }
+  else if (s === 'open') { c = 'wait'; t = '今天没有新数据，可能休市　' + dt; }
+  else if (s === 'noon') { c = 'wait'; t = '午间休市　' + dt; }
+  else if (s === 'pre') { c = 'wait'; t = '等待开盘　' + dt; }
+  else if (s === 'post') { c = 'wait'; t = '已收盘，数据定稿中　' + dt; }
+  else { t = '休市　' + dt; }
+  dot.className = 'dot ' + c + (beat && c === 'live' && !REDUCED ? ' beat' : ''); tx.innerHTML = t;
+  { const bs = $('btnSrc'); bs.hidden = false; bs.textContent = RELAY ? '数据源：万得 + 同花顺' : (relayAvail ? '切到万得中转' : '数据源：东方财富'); bs.title = RELAY ? '本机中转程序：万得的个股主力净流入按同花顺成分股加总。点一下改用东方财富' : (relayAvail ? '本机中转程序已就绪，点一下切过去' : (relayInfo ? '本机中转程序正在做首次读取，好了会自动切过去' : '没有发现本机中转程序，双击「启动看板.command」可以启动')); bs.classList.toggle('on', !RELAY && relayAvail); }
+  $('btnPause').setAttribute('aria-pressed', S.paused); $('btnPause').textContent = S.paused ? '继续' : '暂停';
+  $('btnReplay').textContent = S.replay ? '退出回放' : '回放 ' + (S.dataDate ? S.dataDate.slice(5) : '当日');
+}
+
+/* ================= 总渲染 ================= */
+function renderAll(soft) {
+  S.tClock = S.replay ? S.tData : nowEpoch();
+  S.live = !S.replay && session() === 'open' && !S.holiday;
+  S.tSec = S.replay ? S.replay.m * 60 : tradeSec(S.live ? S.tClock : (S.tData || S.tClock));
+  S.softPass = !!soft; S.ldFb = false; S.ldNoQ = 0;
+  const rs = scopeRows(); S.winUse = (RELAY && S.win === 3 && rs.length && !rs.some(b => b.v.w3 != null)) ? 5 : S.win; for (const b of rs) derive(b);
+  if (!soft && (S.replay ? S.replay.playing : session() === 'open')) detect(rs);
+  renderLead(rs); renderMarket(); renderSpeed(rs); renderZoom(rs); renderFront(rs); renderCurve(rs); renderQuad(rs); renderHeat(rs); renderFeed(); queueLeaders();
+  const segV = { segScope: S.scope, segWin: S.win, segMetric: S.metric, segVel: S.vwin, segLd: S.ldBy };
+  for (const id in segV) for (const bt of $(id).querySelectorAll('button')) bt.setAttribute('aria-pressed', String(bt.dataset.v === String(segV[id])));
+  $('fhVel').textContent = S.vwin + '分速度'; { const nm = { f3: '涨幅', amt: '成交额', f62: '资金' }[S.ldBy]; let suf = '';
+    if (S.ldFb) suf = '　资金数据暂时读不到，先按涨幅排';
+    else if (S.ldNoQ && (THS.key ? THS.failN : qt.failN)) suf = THS.key ? '　同花顺行情暂时读不到' : '　东方财富的个股行情暂时读不到';
+    else if (mb.got < mb.need) suf = mb.failN ? `　${mb.need - mb.got} 个板块的名单暂时读不到` : `　名单读取中 ${mb.got}/${mb.need}`;
+    for (const e of document.querySelectorAll('.fhLd')) { e.textContent = `龙头（${nm}前三）` + suf; e.title = `成分股里${S.ldBy === 'f62' ? '主力净流入' : nm}最高的三只，不含 ST 和总市值不足 100 亿的。${RELAY ? '名单是同花顺的板块成分股，涨幅、成交额和主力净流入来自万得' : '名单优先用同花顺同名板块，' + (THS.key ? '涨幅和成交额来自同花顺' : '本机没有同花顺 key，行情来自东方财富') + '，主力净流入来自东方财富'}`; } }
+  $('fhAmt').textContent = '净流入';
+  $('noteSrc').textContent = `数据来自东方财富公开行情接口，不是官方授权接口，可能调整或中断。${S.dropped ? '概念板块已排除 ' + S.dropped + ' 个非题材板块。' : ''}本页只做行情展示，不构成投资建议。`;
+}
+
+/* ================= 后台任务 ================= */
+function background() {
+  if (S.replay) return; const rs = scopeRows(), s = session(), live = s === 'open' || s === 'post' || s === 'noon';
+  const byAbs = rs.slice().sort((a, b) => Math.abs(b.v.today) - Math.abs(a.v.today));
+  byAbs.forEach((b, i) => ensureHist(b, 5 + i / 1000));
+  if (!S.mktMin || (live && Date.now() - S.mktMinT > 60000)) ensureMkt().then(renderMarket);
+  if (!S.live && S.tSec > 0) { let k = 0; for (const b of byAbs) { if (++k > 40) break; if (!b.min && b.minState === 0 && Date.now() - (b.minFail || 0) > 120000) ensureMin(b, 4).then(softRender); } }   // 休市时没有实时采样，速度榜靠分钟线
+  if (live) { let old = null; for (const c of new Set([...S.colors.keys(), ...S.zcolors.keys()])) { const b = S.boards.get(c); if (b && b.minState === 2 && Date.now() - b.minT > 60000 && (!old || b.minT < old.minT)) old = b; } if (old) ensureMin(old).then(softRender); }
+}
+
+/* ================= 轮询调度 ================= */
+function delayMs() {
+  const s = session(); let base = s === 'open' ? (S.holiday ? 60 : S.interval) : s === 'pre' ? 15 : s === 'noon' ? 60 : s === 'post' ? 30 : 1800;
+  if (S.err) base = S.booted ? Math.min(Math.max(base, 5) * S.backoff, s === 'closed' ? 1800 : 90) : Math.min(5 * S.backoff, 60);
+  if (S.err && !RELAY && (S.errN || 0) >= 8) base = Math.max(base, 300);
+  const d = bjDate(), wd = d.getUTCDay(), m = d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60;
+  if (wd >= 1 && wd <= 5) for (const bd of [540, 570, 690, 780, 900, 940]) if (bd > m) { base = Math.min(base, (bd - m) * 60 + 1); break; }
+  return Math.max(1, base) * 1000 / (SIM ? Math.min(SIM.speed, 5) : 1);
+}
+function fmtWait(ms) { const x = Math.max(1, Math.round(ms / 1000)); return x >= 90 ? Math.round(x / 60) + ' 分钟' : x + ' 秒'; }
+function schedule() {
+  clearTimeout(S.timer); const tk = $('tick'); tk.classList.remove('run');
+  if (S.paused || S.replay) return;
+  const ms = delayMs(); S.nextAt = Date.now() + ms; S.timer = setTimeout(cycle, ms);
+  if (!REDUCED && ms <= 90000) { tk.style.animationDuration = ms + 'ms'; void tk.offsetWidth; tk.classList.add('run'); }
+}
+async function cycle() {
+  if (document.hidden) { S.sleeping = true; return; }
+  if (S.busy) return; S.busy = true;
+    try {
+    await poll(); S.err = null; S.errN = 0; S.backoff = 1; S.lastOk = Date.now(); S.booted = true;
+    { const d = bjDate(), m = d.getUTCHours() * 60 + d.getUTCMinutes(); S.holiday = session() === 'open' && m >= 573 && S.dataDate !== ymd(nowEpoch()); }
+    if (!S.lists[S.scope]) { S.busy = false; renderAll(true); return cycle(); }
+    renderAll(); background();
+    relayFail = 0;
+    if (RELAY && session() === 'open') { const d = bjDate(), mm = d.getUTCHours() * 60 + d.getUTCMinutes(); relayStale = (mm >= 576 && nowEpoch() - S.tData > 300000) ? relayStale + 1 : 0; if (relayStale >= 10) { try { sessionStorage.setItem('zj:norelay', String(Date.now() + 480000)); } catch (e2) {} location.reload(); return; } }   // 万得数据超过 5 分钟没动：改用东方财富，10 分钟后可以再切回来
+  } catch (e) {
+    S.err = (e && e.message) || String(e); S.errN = (S.errN || 0) + 1; S.backoff = Math.min(S.backoff * 1.8, 12);
+    if (RELAY && ++relayFail >= 3) { try { sessionStorage.setItem('zj:norelay', String(Date.now())); } catch (e2) {} location.reload(); return; }   // 中转程序连续读不到：改用东方财富
+  }
+  S.busy = false; schedule(); renderStatus(!S.err);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.sleeping) { S.sleeping = false; cycle(); } });
+setInterval(() => { if (!document.hidden) renderStatus(false); }, 1000);
+setInterval(() => { if (!document.hidden && S.booted && !S.replay && !S.live) background(); }, 20000);
+
+/* ================= 回放 ================= */
+async function replayStart() {
+  if (S.replay || !S.booted) return;
+  const scope = S.scope, rs = scopeRows().sort((a, b) => Math.abs(b.v.today) - Math.abs(a.v.today)).slice(0, 40);
+  if (!rs.length) return;
+  clearTimeout(S.timer); $('tick').classList.remove('run');
+  const R = S.replay = { scope, codes: rs.map(b => b.code), fin: new Map(), m: 0, speed: +$('rpSpeed').value, playing: false, loading: true, date: S.dataDate, tFin: S.tData, timer: 0 };
+  for (const b of rs) R.fin.set(b.code, b.v);
+  $('replayBar').hidden = false; $('rpLabel').textContent = `正在读取 ${R.date.slice(5)} 的分时数据 0/${rs.length}`; renderStatus();
+  let done = 0; await Promise.all(rs.map(b => (b.min ? Promise.resolve() : ensureMin(b, 2)).then(() => { done++; if (S.replay === R) $('rpLabel').textContent = `正在读取 ${R.date.slice(5)} 的分时数据 ${done}/${rs.length}`; })));
+  if (!S.mktMin) await ensureMkt();
+  if (S.replay !== R) return;
+  R.codes = rs.filter(b => b.min && b.min.some((x, i) => i > 0 && !isNaN(x))).map(b => b.code);
+  if (!R.codes.length) { $('rpLabel').textContent = '这一天没有可回放的分时数据'; R.loading = false; return; }
+  R.loading = false; $('rpLabel').textContent = `回放 ${R.date.slice(5)}，净额前 ${R.codes.length} 的${SCOPE_NAME[scope]}板块`;
+  S.events = []; S.cool = new Map(); S.prevTop = null; replaySet(0, true); replayPlay(true);
+}
+function replaySet(m, reset) {
+  const R = S.replay; if (!R) return; R.m = m; S.tData = idxEpoch(R.date, m);
+  for (const c of R.codes) {
+    const b = S.boards.get(c), f = R.fin.get(c), t = valAt(b.min, m), adj = w => w == null ? null : w - f.today + t;
+    b.v = Object.assign({}, f, { today: t, pct: null, pctEst: f.today ? f.pct * t / f.today : null, chg: null, xl: null, lg: null, w3: adj(f.w3), w5: adj(f.w5), w10: adj(f.w10), p3: null, p5: null, p10: null, r3: null, r5: null, r10: null });
+    if (reset) b.buf = []; b.buf.push([S.tData, t, m * 60]);
+  }
+  $('rpSlider').value = m; $('rpTime').textContent = idxLabel(m); renderAll();
+}
+function replayPlay(on) {
+  const R = S.replay; if (!R) return; clearInterval(R.timer); R.playing = on; $('rpPlay').textContent = on ? '暂停' : '播放';
+  if (on) { if (R.m >= 240) replaySet(0, true); R.timer = setInterval(() => { if (R.m >= 240) { replayPlay(false); return; } replaySet(R.m + 1); }, 700 / R.speed); }
+}
+function replayExit() {
+  const R = S.replay; if (!R) return; clearInterval(R.timer);
+  for (const c of R.codes) { const b = S.boards.get(c); b.v = R.fin.get(c); b.buf = []; }
+  S.tData = R.tFin; S.replay = null; S.events = []; S.prevTop = null; $('replayBar').hidden = true; renderAll(true); cycle();
+}
+
+/* ================= 交互 ================= */
+function showTip(html, ev) {
+  const tip = $('tip'); tip.innerHTML = html; tip.hidden = false;
+  const w = tip.offsetWidth, h = tip.offsetHeight; let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + w > innerWidth - 8) x = ev.clientX - w - 14; if (y + h > innerHeight - 8) y = ev.clientY - h - 14;
+  tip.style.left = Math.max(6, x) + 'px'; tip.style.top = Math.max(6, y) + 'px';
+}
+function hideTip() { $('tip').hidden = true; for (const id of ['cvHover', 'zmHover']) { const g = document.getElementById(id); if (g) g.innerHTML = ''; } }
+function tipBoard(b, di) {
+  const v = b.v, d = b.d, r = (k, val, c) => `<tr><td>${k}</td><td class="${c || ''}">${val}</td></tr>`;
+  if (di != null && d.days && d.days[di]) { const c = d.days[di]; return `<h4>${esc(b.name)}　${di === 9 ? '今日' : c[0].slice(5)}</h4><table>${r('主力净流入', yi(c[1]) + ' 亿', cls(c[1]))}${r('净占比', pc(c[2]), cls(c[2]))}${r('涨跌幅', pc(c[3]), cls(c[3]))}</table>`; }
+  const cn = { A: '持续进攻', B: '今日回流', C: '转为流出', D: '持续撤退' }[d.cls] || '';
+  let h = `<h4>${esc(b.name)}${cn ? '　<span style="font-weight:400;color:var(--tx-2)">' + cn + '</span>' : ''}</h4><table>`;
+  h += r('今日主力净流入', yi(v.today) + ' 亿', cls(v.today)) + r('净占比 / 涨跌幅', pc(v.pct) + ' / ' + pc(v.chg)) + (v.xl != null ? r('超大单 / 大单', yi(v.xl) + ' / ' + yi(v.lg) + ' 亿') : '');
+  h += r('3 / 5 / 10 日', yi(d.w[3], 1) + ' / ' + yi(d.w[5], 1) + ' / ' + yi(d.w[10], 1)) + (d.w[20] != null ? r('20 日', yi(d.w[20], 1) + ' 亿', cls(d.w[20])) : '');
+  if (d.vel != null) h += r(`${nowWord() === '此刻' ? '最近' : nowWord()} ${S.vwin} 分钟速度`, velTx(d.vel) + ' 亿/分', cls(d.vel));
+  if (d.streak) h += r('连续', (d.streak > 0 ? '净流入 ' : '净流出 ') + Math.abs(d.streak) + ' 天', cls(d.streak));
+  if (v.up != null) h += r('上涨 / 下跌', v.up + ' / ' + v.dn);
+  if (v.nmem) h += r('成分股 / 有资金数据', v.nmem + ' / ' + v.have);
+  if (v.amt) h += r('成交额', (v.amt / 1e8).toFixed(0) + ' 亿');
+  if (v.top) h += r('板块内领涨', esc(v.top) + (v.topChg != null ? ' ' + pc(v.topChg, 1) : ''));
+  h += '</table>';
+  const L = leadersOf(b); if (L && L.length) h += `<table class="tl"><caption>龙头：${b.ldc && b.ldc.fb ? '涨幅（资金数据读不到）' : { f3: '涨幅', amt: '成交额', f62: '主力净流入' }[S.ldBy]}前三，总市值 100 亿以上。名单来自${b.memSrc === 'relay' ? '同花顺成分股，行情和资金来自万得' : (b.memSrc === 'ths' ? '同花顺「' + esc(MSEED.t[b.code] || '') + '」' : '东方财富')}</caption>${L.map(x => `<tr><td>${esc(x.name)}</td><td class="${cls(x.chg)}">${pc(x.chg, 1)}</td><td>${x.amt == null ? '—' : '成交 ' + (x.amt / 1e8).toFixed(x.amt >= 1e10 ? 0 : 1) + ' 亿'}</td>${x.net == null ? '' : `<td class="${cls(x.net)}">主力 ${yi(x.net)} 亿</td>`}</tr>`).join('')}</table>`;
+  return h;
+}
+function codeOf(t) { const e = t.closest && t.closest('[data-code]'); return e ? e : null; }
+document.addEventListener('mousemove', ev => {
+  if (ev.target.id === 'cvHit') { curveHover(ev); return; }
+  if (ev.target.id === 'zmHit') { zoomHover(ev); return; }
+  const e = codeOf(ev.target); if (!e) { hideTip(); return; }
+  const b = S.boards.get(e.dataset.code); if (!b || !b.v) return;
+  const cell = ev.target.closest('td.c'); showTip(tipBoard(b, cell && cell.dataset.di != null ? +cell.dataset.di : null), ev);
+});
+document.documentElement.addEventListener('mouseleave', hideTip);
+document.addEventListener('scroll', hideTip, true);
+function togglePin(code) { const p = S.pins[S.scope], i = p.indexOf(code); if (i >= 0) p.splice(i, 1); else { p.unshift(code); if (p.length > 4) p.length = 4; } save(); renderAll(true); }
+document.addEventListener('click', ev => {
+  const th = ev.target.closest('#heat th.srt'); if (th) { S.sortKey = th.dataset.k; renderAll(true); return; }
+  if (ev.target.closest('.topbar,.replay,.note,a,.seg')) return;
+  const e = codeOf(ev.target); if (e) togglePin(e.dataset.code);
+});
+document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.classList && ev.target.classList.contains('row')) togglePin(ev.target.dataset.code); });
+function seg(id, fn) { $(id).addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) fn(b.dataset.v); }); }
+seg('segScope', v => { if (S.replay) replayExit(); if (v === S.scope) return; S.scope = v; S.sortKey = null; S.prevTop = null; S.events = []; S.colors.clear(); save(); renderAll(true); clearTimeout(S.timer); cycle(); });
+seg('segWin', v => { S.win = +v; if (S.sortKey && /^w/.test(S.sortKey)) S.sortKey = null; save(); renderAll(true); });
+seg('segMetric', v => { S.metric = v; save(); renderAll(true); });
+seg('segVel', v => { S.vwin = +v; save(); renderAll(true); });
+seg('segLd', v => { if (v === S.ldBy) return; S.ldBy = v; save(); renderAll(true); });
+$('selIvl').value = String(S.interval); if ($('selIvl').value !== String(S.interval)) { S.interval = 6; $('selIvl').value = '6'; }
+$('selIvl').addEventListener('change', ev => { S.interval = +ev.target.value; save(); if (!S.busy) schedule(); });
+$('btnPause').addEventListener('click', () => { S.paused = !S.paused; if (S.paused) { clearTimeout(S.timer); $('tick').classList.remove('run'); } else cycle(); renderStatus(); });
+$('btnReplay').addEventListener('click', () => { if (S.replay) replayExit(); else replayStart(); });
+$('rpPlay').addEventListener('click', () => S.replay && replayPlay(!S.replay.playing));
+$('rpExit').addEventListener('click', replayExit);
+$('rpSpeed').addEventListener('change', ev => { if (S.replay) { S.replay.speed = +ev.target.value; if (S.replay.playing) replayPlay(true); } });
+$('rpSlider').addEventListener('input', ev => { if (S.replay && !S.replay.loading) { S.events = []; S.prevTop = null; replaySet(+ev.target.value, true); } });
+$('btnAll').addEventListener('click', () => { S.showAll = !S.showAll; save(); renderAll(true); });
+let rzT = 0; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => renderAll(true), 150); });
+
+$('btnSrc').addEventListener('click', () => { try { if (RELAY) sessionStorage.setItem('zj:norelay', String(Date.now() + 3600e3 * 8)); else sessionStorage.removeItem('zj:norelay'); } catch (e) {} if (RELAY || relayAvail) location.reload(); });
+let relayTick = 0;
+setInterval(async () => {
+  if (RELAY || document.hidden || Q.get('norelay') || (TEST_API && !Q.get('relay'))) return;
+  if (!relayInfo && ++relayTick % 3) return;   // 没发现中转时 30 秒看一次；中转在启动时 10 秒看一次
+  const j = await relayHealth(); relayInfo = j; relayAvail = !!(j && j.ready);
+  if (!relayAvail || S.replay) return;
+  let skip = false; try { skip = Date.now() - +(sessionStorage.getItem('zj:norelay') || 0) < 120000; } catch (e) {}
+  if (!skip) location.reload();
+}, 10000);
+window.__dash = { get relay() { return RELAY; }, S, net, session, renderAll, velOf, stocks, mb, qt, ths: { get on() { return !!THS.key; }, get failN() { return THS.failN; }, get t() { return THS.t; } } };
+renderAll(true); renderStatus(); probeRelay().then(() => { renderStatus(); cycle(); });
+</script>
+</body>
+</html>
